@@ -354,14 +354,14 @@ mat-panel-title {
 }
 
 .filter-chip {
-    background: var(--mat-badge-background-color);
+    // the token that carries a white label; a theme primary does not
+    background: var(--portal-primary-solid);
     color: white;
     padding: 4px 8px;
     border-radius: 16px;
     font-size: 0.85rem;
     font-weight: 500;
     white-space: nowrap;
-    opacity: 0.8;
 }
 
 .pill-button {

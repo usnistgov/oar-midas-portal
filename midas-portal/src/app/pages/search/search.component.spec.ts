@@ -307,6 +307,17 @@ describe('SearchComponent', () => {
       fixture.detectChanges();
     });
 
+    // aria-label names the control, but a scan reads the <label> Material renders
+    // around the projected content — so an empty one is reported even when the
+    // name is correct. Asserting the element, not the attribute.
+    it('renders no empty form label', () => {
+      const empty = Array.from(
+        fixture.nativeElement.querySelectorAll('label') as NodeListOf<HTMLLabelElement>
+      ).filter(l => !l.textContent?.trim());
+
+      expect(empty.map(l => l.getAttribute('for') ?? l.className)).toEqual([]);
+    });
+
     it('names the select-all checkbox', () => {
       const input = fixture.nativeElement
         .querySelector('th.mat-column-select input[type="checkbox"]') as HTMLInputElement;

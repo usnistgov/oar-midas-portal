@@ -214,14 +214,14 @@ mat-chip-option {
 }
 
 .filter-chip {
-    background: var(--mat-badge-background-color);
+    // the token that carries a white label; a theme primary does not
+    background: var(--portal-primary-solid);
     color: white;
     padding: 4px 8px;
     border-radius: 16px;
     font-size: 0.85rem;
     font-weight: 500;
     white-space: nowrap;
-    opacity: 0.8;
 }
 
 .pill-button {
@@ -321,7 +321,7 @@ mat-chip-option {
 .no-data-cell {
     padding: 2rem;
     text-align: center;
-    opacity: 0.55;
+    color: var(--portal-text-muted);
 }
 
 // ─── Permission columns ───────────────────────────────────────────────────
@@ -350,7 +350,6 @@ mat-chip-option {
 
 .perm-names {
     font-size: 0.82rem;
-    color: rgba(0, 0, 0, 0.78);
     word-break: break-word;
     list-style: none;
     margin: 0;
@@ -371,7 +370,6 @@ mat-chip-option {
         width: 15px;
         height: 19px;
         line-height: 19px;
-        opacity: 0.75;
     }
 
     &--view   { color: var(--portal-accent-text); }
