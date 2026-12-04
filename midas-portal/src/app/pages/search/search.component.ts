@@ -22,7 +22,7 @@ import { ExportService } from '../../services/export.service';
 import { DownloadService } from '../../services/download.service';
 import { DataService } from '../../services/data.service';
 import { PeopleService } from '../../services/people.service';
-import { FilterCriteria, SearchFilterService, buildSearchFilter, searchTargets } from '../../services/search-filter.service';
+import { FilterCriteria, SearchFilterService, buildSearchFilter, hasAnyCriteria, searchTargets } from '../../services/search-filter.service';
 import { RECORD_STATES, knownStates, statusClassFor, labelFor } from '../../shared/record-states';
 import { SelectionModel } from '@angular/cdk/collections';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
@@ -280,11 +280,24 @@ export class SearchComponent {
 
     this.searchRequests.pipe(
       switchMap(crit => {
+        const targets = searchTargets(crit);
+        // criteria no collection can satisfy: an empty table says that, the full list denies it
+        if (!targets.length) return of({ rows: [] as DmpOrDap[], failed: [] as ('dmp' | 'dap')[] });
+
         const filters = this.filtersFor(crit);
-        return Object.keys(filters).length
-          ? this.dataService.advancedSearch(filters)
-          : of({ rows: [...this.dataService.dmps(), ...this.dataService.daps()],
-                 failed: [] as ('dmp' | 'dap')[] });
+        // A type chosen on its own leaves its collection unconstrained, and the endpoint
+        // rejects an empty filter as malformed. Every record of that collection is already
+        // loaded, so it answers from memory while the constrained ones go to the server.
+        const loaded = (target: 'dmp' | 'dap'): DmpOrDap[] =>
+          target === 'dap' ? this.dataService.daps() : this.dataService.dmps();
+        const preloaded = targets.filter(target => !filters[target]).flatMap(loaded);
+
+        if (!Object.keys(filters).length) {
+          return of({ rows: preloaded, failed: [] as ('dmp' | 'dap')[] });
+        }
+        return this.dataService.advancedSearch(filters).pipe(
+          map(res => ({ rows: [...preloaded, ...res.rows], failed: res.failed }))
+        );
       }),
       takeUntilDestroyed()
     ).subscribe({
@@ -420,25 +433,11 @@ searchOrgIndex(queryString: string): void {
   applyAdvancedSearch() {
     this.advancedSearchExpanded = false;
     this.applyFilters();
-    this.hasFilters.set(this.pendingFilterCount > 0);
+    this.hasFilters.set(this.hasPendingFilters);
   }
 
-  get pendingFilterCount(): number {
-    let cnt = 0;
-    if (this.searchTerm.trim()) cnt++;
-    if (this.orgUnitControl.value) cnt++;
-    if (this.ownerControl.value) cnt++;
-    if (this.resourceTypeControl.value.length) cnt++;
-    if (this.statusControl.value.length) cnt++;
-    if (this.hasPaperPublication) cnt++;
-    if (this.dateFilterType === 'exact' && this.exactDate) cnt++;
-    if (this.dateFilterType === 'before' && this.beforeDate) cnt++;
-    if (this.dateFilterType === 'after' && this.afterDate) cnt++;
-    if (
-      this.dateFilterType === 'between' &&
-      this.dateRange.start && this.dateRange.end
-    ) cnt++;
-    return cnt;
+  get hasPendingFilters(): boolean {
+    return hasAnyCriteria(this.currentCriteria());
   }
 
   /**
@@ -553,7 +552,7 @@ searchOrgIndex(queryString: string): void {
   applyFilters() {
     const crit = this.currentCriteria();
     // everything goes through the subject, so an in-flight search is always superseded
-    this.searchActive = Object.keys(this.filtersFor(crit)).length > 0;
+    this.searchActive = hasAnyCriteria(crit);
     this.searchError = '';
     this.isLoading = this.searchActive;
     if (this.searchActive) this.liveAnnouncer.announce('Searching', 'polite');

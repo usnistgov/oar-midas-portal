@@ -150,62 +150,12 @@ export class SearchFilterService {
    * Returns an array of pill labels for the given criteria.
    */
   buildParts(c: FilterCriteria): string[] {
-    const parts: string[] = [];
-    // 1) text
-    if (c.query?.trim()) {
-      parts.push(`Search: “${c.query.trim()}”`);
-    }
-    // 2) keywords
-    if (c.keywords.length) {
-      parts.push(`Keywords: ${c.keywords.join(', ')}`);
-    }
-    // 3) org-unit
-    if (c.orgUnit) {
-      parts.push(`Org Unit: ${c.orgUnit}`);
-    }
-    // 4) owner
-    if (c.owner) {
-      parts.push(`Owner/Contact: ${c.owner}`);
-    }
-    // 5) types
-    if (c.types.length) {
-      parts.push(`Type: ${c.types.join(', ')}`);
-    }
-    // 6) statuses
-    if (c.statuses.length) {
-      parts.push(`Status: ${c.statuses.map(labelFor).join(', ')}`);
-    }
-    // 7) has publication
-    if (c.hasPublication) {
-      parts.push(`Has Publication`);
-    }
-    // date formatting helper (no commas, to avoid breaks in pills)
-    const fmt = (d: Date) =>
-      `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${d.getFullYear()}`;
-    // 8) between
-    if (c.dateFilterType === 'between' && c.rangeStart && c.rangeEnd) {
-      parts.push(`Date: ${fmt(c.rangeStart)} – ${fmt(c.rangeEnd)}`);
-    }
-    // 9) exact
-    if (c.dateFilterType === 'exact' && c.exactDate) {
-      parts.push(`Date: ${fmt(c.exactDate)}`);
-    }
-    // 10) before
-    if (c.dateFilterType === 'before' && c.beforeDate) {
-      parts.push(`Before: ${fmt(c.beforeDate)}`);
-    }
-    // 11) after
-    if (c.dateFilterType === 'after' && c.afterDate) {
-      parts.push(`After: ${fmt(c.afterDate)}`);
-    }
-    return parts;
+    return criteriaParts(c);
   }
 
-  /**
-   * Returns a single comma-joined string of all parts (for summary).
-   */
+  /** Returns a single comma-joined string of all parts (for summary). */
   buildText(c: FilterCriteria): string {
-    return this.buildParts(c).join(', ');
+    return criteriaParts(c).join(', ');
   }
 
   /** Persist a named filter in localStorage */
@@ -354,6 +304,68 @@ export function buildSearchFilter(c: FilterCriteria, target: 'dmp' | 'dap' = 'dm
   }
 
   return clauses.length ? { $and: clauses } : null;
+}
+
+/**
+ * The labels shown as filter pills, one per criterion that is set.  This is the single
+ * enumeration of what counts as a criterion: hasAnyCriteria reads the same list, so the
+ * search cannot disagree with the pills the user is looking at.
+ */
+function criteriaParts(c: FilterCriteria): string[] {
+  const parts: string[] = [];
+  // 1) text
+  if (c.query?.trim()) {
+    parts.push(`Search: “${c.query.trim()}”`);
+  }
+  // 2) keywords
+  if (c.keywords.length) {
+    parts.push(`Keywords: ${c.keywords.join(', ')}`);
+  }
+  // 3) org-unit
+  if (c.orgUnit) {
+    parts.push(`Org Unit: ${c.orgUnit}`);
+  }
+  // 4) owner
+  if (c.owner) {
+    parts.push(`Owner/Contact: ${c.owner}`);
+  }
+  // 5) types
+  if (c.types.length) {
+    parts.push(`Type: ${c.types.join(', ')}`);
+  }
+  // 6) statuses
+  if (c.statuses.length) {
+    parts.push(`Status: ${c.statuses.map(labelFor).join(', ')}`);
+  }
+  // 7) has publication
+  if (c.hasPublication) {
+    parts.push(`Has Publication`);
+  }
+  // date formatting helper (no commas, to avoid breaks in pills)
+  const fmt = (d: Date) =>
+    `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${d.getFullYear()}`;
+  // 8) between
+  if (c.dateFilterType === 'between' && c.rangeStart && c.rangeEnd) {
+    parts.push(`Date: ${fmt(c.rangeStart)} – ${fmt(c.rangeEnd)}`);
+  }
+  // 9) exact
+  if (c.dateFilterType === 'exact' && c.exactDate) {
+    parts.push(`Date: ${fmt(c.exactDate)}`);
+  }
+  // 10) before
+  if (c.dateFilterType === 'before' && c.beforeDate) {
+    parts.push(`Before: ${fmt(c.beforeDate)}`);
+  }
+  // 11) after
+  if (c.dateFilterType === 'after' && c.afterDate) {
+    parts.push(`After: ${fmt(c.afterDate)}`);
+  }
+  return parts;
+}
+
+/** Whether anything at all is filtered. */
+export function hasAnyCriteria(c: FilterCriteria): boolean {
+  return criteriaParts(c).length > 0;
 }
 
 /** Which collections to query. Only DMPs carry the publication flag. */

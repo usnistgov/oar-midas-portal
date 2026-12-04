@@ -231,11 +231,11 @@
                         </div>
                         <div class="buttons-container-right">
                             <button mat-stroked-button color="primary" style="height: 40px"
-                                [disabled]="pendingFilterCount === 0" (click)="cancelAdvancedSearch()">
+                                [disabled]="!hasPendingFilters" (click)="cancelAdvancedSearch()">
                                 <mat-icon aria-hidden="true">cancel</mat-icon>Cancel
                             </button>
                             <button mat-raised-button color="primary" style="height: 40px"
-                                [disabled]="pendingFilterCount === 0 || isLoading" (click)="applyAdvancedSearch()">
+                                [disabled]="!hasPendingFilters || isLoading" (click)="applyAdvancedSearch()">
                                 <mat-icon aria-hidden="true">check</mat-icon>Apply Filters
                             </button>
                         </div>
