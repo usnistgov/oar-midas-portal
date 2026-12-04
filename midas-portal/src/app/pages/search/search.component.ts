@@ -23,7 +23,7 @@ import { DownloadService } from '../../services/download.service';
 import { DataService } from '../../services/data.service';
 import { PeopleService } from '../../services/people.service';
 import { FilterCriteria, SearchFilterService, buildSearchFilter, hasAnyCriteria, searchTargets } from '../../services/search-filter.service';
-import { RECORD_STATES, knownStates, statusClassFor, labelFor } from '../../shared/record-states';
+import { RECORD_STATES, statusClassFor, labelFor } from '../../shared/record-states';
 import { SelectionModel } from '@angular/cdk/collections';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 
@@ -649,65 +649,43 @@ searchOrgIndex(queryString: string): void {
         afterDate: this.afterDate
       };
 
-      localStorage.setItem(
-        `filter-${name}`,
-        JSON.stringify(filterState)
-      );
+      this.filterService.saveCriteria(name, filterState);
       this._snackBar.open(`Filter "${name}" saved.`, 'Dismiss', { duration: 3000 });
     });
   }
 
   /**
-   * Opens a dialog to let the user pick a previously‐saved filter.
-   * When one is chosen, loads it, converts date‐strings back into Date objects,
-   * then applies the filters.
+   * Opens a dialog to let the user pick a previously-saved filter, then puts it back
+   * in the panel and searches with it.
    */
   loadFilters() {
-    const filterNames = Object
-      .keys(localStorage)
-      .filter(k => k.startsWith('filter-'))
-      .map(k => k.replace('filter-', ''));
-
     const dialogRef = this.dialog.open(LoadFilterDialogComponent, {
       width: '400px',
-      data: { filterNames }
+      data: { filterNames: this.filterService.listSavedNames() }
     });
 
     dialogRef.afterClosed().subscribe(name => {
       if (!name) return;
-      const raw = localStorage.getItem(`filter-${name}`);
-      if (!raw) return;
+      const f = this.filterService.loadCriteria(name);
+      if (!f) return;
 
-      try {
-        const f = JSON.parse(raw) as FilterCriteria;
+      this.searchTerm = f.query;
+      this.orgUnitControl.setValue(f.orgUnit || '');
+      this.ownerControl.setValue(f.owner || '');
+      this.resourceTypeControl.setValue(f.types);
+      this.statusControl.setValue(f.statuses);
+      this.hasPaperPublication = f.hasPublication;
+      this.dateFilterType = f.dateFilterType;
+      this.dateRange = { start: f.rangeStart ?? null, end: f.rangeEnd ?? null };
+      this.exactDate = f.exactDate;
+      this.beforeDate = f.beforeDate;
+      this.afterDate = f.afterDate;
 
-        // 1) Restore controls
-        this.searchTerm = f.query || '';
-        this.orgUnitControl.setValue(f.orgUnit || '');
-        this.ownerControl.setValue(f.owner || '');
-        this.resourceTypeControl.setValue(f.types || []);
-        this.statusControl.setValue(knownStates(f.statuses || []));
-        this.hasPaperPublication = !!f.hasPublication;
-        this.dateFilterType = f.dateFilterType;
+      this.searchPerformed = true;
+      this.hasFilters.set(true);
+      this.applyFilters();
 
-        // 2) Convert dates back to Date instances
-        this.dateRange = {
-          start: f.rangeStart ? new Date(f.rangeStart) : null,
-          end: f.rangeEnd ? new Date(f.rangeEnd) : null
-        };
-        this.exactDate = f.exactDate ? new Date(f.exactDate) : undefined;
-        this.beforeDate = f.beforeDate ? new Date(f.beforeDate) : undefined;
-        this.afterDate = f.afterDate ? new Date(f.afterDate) : undefined;
-
-        // 4) Finally apply
-        this.searchPerformed = true;
-        this.hasFilters.set(true);
-        this.applyFilters();
-
-        this._snackBar.open(`Filter "${name}" loaded.`, 'Dismiss', { duration: 3000 });
-      } catch (err) {
-        console.error('Failed to load filter', err);
-      }
+      this._snackBar.open(`Filter "${name}" loaded.`, 'Dismiss', { duration: 3000 });
     });
   }
 

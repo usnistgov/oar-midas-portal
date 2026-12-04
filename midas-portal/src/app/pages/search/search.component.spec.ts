@@ -147,12 +147,13 @@ describe('SearchComponent', () => {
           }
         },
         {
+          // the saved-filter storage is the real thing: these tests save and load through it
           provide: SearchFilterService,
-          useValue: {
+          useValue: Object.assign(new SearchFilterService(), {
             buildParts: jest.fn().mockReturnValue([]),
             buildText: jest.fn().mockReturnValue(''),
             filterDmpOrDapList: jest.fn().mockReturnValue([])
-          }
+          })
         }
       ]
     }).compileComponents();

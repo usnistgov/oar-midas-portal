@@ -539,52 +539,67 @@ describe('searchTargets', () => {
   });
 });
 
-// A filter saved to localStorage comes back through JSON.parse, which has no Date
-// and keeps whatever nulls were written.  Both engines read the same criteria
-// object, so both have to survive one that did not come straight from the form.
-describe('criteria that arrive from storage rather than from the form', () => {
+// JSON carries no Date and keeps no shape, so loading is where a saved filter has to
+// become something the engines are typed to receive.  Everything downstream reads
+// FilterCriteria at its word.
+describe('a filter that has been through localStorage', () => {
   let service: SearchFilterService;
 
   beforeEach(() => {
     TestBed.configureTestingModule({});
     service = TestBed.inject(SearchFilterService);
+    localStorage.clear();
   });
 
-  it('accepts a date that JSON handed back as a string', () => {
-    const c = { ...BASE_CRITERIA, dateFilterType: 'exact',
-                exactDate: '2026-06-01T00:00:00.000Z' } as any;
-    expect(() => buildSearchFilter(c)).not.toThrow();
+  afterEach(() => localStorage.clear());
+
+  it('comes back with dates, not the strings JSON left behind', () => {
+    const saved: FilterCriteria = {
+      ...BASE_CRITERIA, dateFilterType: 'between',
+      rangeStart: new Date(2026, 5, 1), rangeEnd: new Date(2026, 5, 15)
+    };
+    service.saveCriteria('mine', saved);
+
+    const back = service.loadCriteria('mine')!;
+
+    // the query it produces is the test of the round trip: a string date builds a
+    // different clause, or throws on the way there
+    expect(buildSearchFilter(back)).toEqual(buildSearchFilter(saved));
   });
 
-  it('accepts a range whose ends JSON handed back as strings', () => {
-    const c = { ...BASE_CRITERIA, dateFilterType: 'between',
-                rangeStart: '2026-06-01', rangeEnd: '2026-06-15' } as any;
-    expect(() => buildSearchFilter(c)).not.toThrow();
+  it('comes back with a single date the pills can format', () => {
+    service.saveCriteria('mine', {
+      ...BASE_CRITERIA, dateFilterType: 'exact', exactDate: new Date(2026, 5, 1)
+    });
+
+    const back = service.loadCriteria('mine')!;
+
+    expect(service.buildParts(back).length).toBe(1);
   });
 
-  it('survives a criteria object whose arrays came back null', () => {
-    const c = { ...BASE_CRITERIA, keywords: null, statuses: null, types: null } as any;
-    expect(() => buildSearchFilter(c)).not.toThrow();
-    expect(() => searchTargets(c)).not.toThrow();
+  // a filter written by an older build, or one hand-edited in devtools, has fields
+  // the current shape says are always there
+  it('fills in the arrays a stored filter never had', () => {
+    localStorage.setItem('filter-mine',
+      JSON.stringify({ query: 'carbon', dateFilterType: 'between' }));
+
+    const back = service.loadCriteria('mine')!;
+
+    expect(() => service.buildParts(back)).not.toThrow();
+    expect(() => service.filterDmpOrDapList([makeDmp()], back)).not.toThrow();
+    expect(() => searchTargets(back)).not.toThrow();
   });
 
-  // the client engine guards less than the query builder does, so the same
-  // criteria object can crash one page and not the other
-  it('filters in memory without throwing on those same null arrays', () => {
-    const c = { ...BASE_CRITERIA, keywords: null, statuses: null, types: null } as any;
-    expect(() => service.filterDmpOrDapList([makeDmp()], c)).not.toThrow();
-  });
+  it('returns null rather than throwing when the stored filter is not JSON', () => {
+    localStorage.setItem('filter-mine', '{not json');
 
-  // buildParts draws the pills the user reads, and the search path is about to ask it
-  // the same question, so a value it cannot format must not take the search down too
-  it('builds the filter pills without throwing on those same values', () => {
-    const c = { ...BASE_CRITERIA, keywords: null, dateFilterType: 'between',
-                rangeStart: '2026-06-01', rangeEnd: '2026-06-15' } as any;
-    expect(() => service.buildParts(c)).not.toThrow();
+    expect(service.loadCriteria('mine')).toBeNull();
   });
+});
 
-  // advancedSearch resolves anything that is not "dap" to the DMP endpoint, so an
-  // unrecognised type does not just fail to match -- it searches the wrong records
+// advancedSearch resolves anything that is not "dap" to the DMP endpoint, so an
+// unrecognised type does not just fail to match -- it searches the wrong records
+describe('searchTargets rejects what it cannot resolve', () => {
   it('never selects a collection it cannot resolve', () => {
     expect(searchTargets({ ...BASE_CRITERIA, types: ['bogus'] }))
       .toEqual(expect.not.arrayContaining(['bogus']));

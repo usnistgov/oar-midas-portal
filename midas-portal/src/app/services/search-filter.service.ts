@@ -173,13 +173,37 @@ export class SearchFilterService {
       .map(k => k.slice(this.STORAGE_KEY_PREFIX.length));
   }
 
-  /** Load a saved criteria, or `null` if none */
+  /**
+   * Load a saved criteria, or `null` if there is none to load or it cannot be read.
+   * JSON carries no Date and keeps no shape, so the stored values are turned back
+   * into what the filter engines are typed to receive.
+   */
   loadCriteria(name: string): FilterCriteria | null {
     const raw = localStorage.getItem(this.STORAGE_KEY_PREFIX + name);
     if (!raw) return null;
-    const crit = JSON.parse(raw) as FilterCriteria;
-    crit.statuses = knownStates(crit.statuses || []);
-    return crit;
+
+    let stored: FilterCriteria;
+    try {
+      stored = JSON.parse(raw) as FilterCriteria;
+    } catch (err) {
+      console.error(`Could not read saved filter "${name}"`, err);
+      return null;
+    }
+
+    return {
+      ...stored,
+      query: stored.query || '',
+      keywords: stored.keywords || [],
+      types: stored.types || [],
+      // a state the app has since dropped would restore a chip the user cannot switch off
+      statuses: knownStates(stored.statuses || []),
+      hasPublication: !!stored.hasPublication,
+      exactDate: asDate(stored.exactDate),
+      beforeDate: asDate(stored.beforeDate),
+      afterDate: asDate(stored.afterDate),
+      rangeStart: asDate(stored.rangeStart) ?? null,
+      rangeEnd: asDate(stored.rangeEnd) ?? null,
+    };
   }
 }
 
@@ -200,6 +224,11 @@ function term(value: string | null | undefined): string {
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** What JSON.parse leaves behind where a Date was written. */
+function asDate(value: Date | string | null | undefined): Date | undefined {
+  return value ? new Date(value) : undefined;
 }
 
 function contains(value: string) {
