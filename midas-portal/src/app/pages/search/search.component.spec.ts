@@ -128,6 +128,7 @@ describe('SearchComponent', () => {
           provide: PeopleService,
           useValue: {
             getNISTOrganizations: jest.fn().mockReturnValue(of({})),
+            searchOrgNames: jest.fn().mockReturnValue(of([])),
             getNISTPersonnel: jest.fn().mockReturnValue(of({}))
           }
         },

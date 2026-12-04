@@ -94,7 +94,6 @@ export class SearchComponent {
   ownerControl = new FormControl<string>('', { nonNullable: true });
   /** Options filtered as user types for owner */
   filteredOwners!: Observable<string[]>;
-  orgIndex: any[] | null = null;         // Cached orgs
   orgSuggestions: string[] = [];  
   peopleIndex: { id: string, fullName: string, lastName: string, firstName: string }[] | null = null;  // Cached people
   peopleSuggestions: string[] = [];   
@@ -321,43 +320,9 @@ export class SearchComponent {
   }
 
   getOrgs(queryString: string): void {
-  if (queryString.length < 2) {
-    this.orgSuggestions = [];
-    this.orgIndex = null;
-    return;
+    this.peopleService.searchOrgNames(queryString)
+      .subscribe(names => this.orgSuggestions = names);
   }
-  // Always fetch for each query
-  this.peopleService.getNISTOrganizations(queryString.toUpperCase())
-    .subscribe((rawOrgs: { [key: string]: any }) => {
-      const flatOrgs: { id: string, name: string, key: string }[] = [];
-      Object.keys(rawOrgs).forEach(orgKey => {
-        const orgObj = rawOrgs[orgKey];
-        Object.keys(orgObj).forEach(id => {
-          flatOrgs.push({
-            id,
-            name: orgObj[id],
-            key: orgKey
-          });
-        });
-      });
-      this.orgIndex = flatOrgs;
-      this.searchOrgIndex(queryString);
-    });
-}
-
-searchOrgIndex(queryString: string): void {
-  if (!this.orgIndex) return;
-  const q = queryString.toLowerCase();
-  this.orgSuggestions = Array.from(new Set(
-    this.orgIndex
-      .filter(org =>
-        org.name.toLowerCase().includes(q) ||
-        org.key.toLowerCase().includes(q)
-      )
-      .map(org => org.name)
-      .filter(Boolean)
-  )).sort();
-}
 
     getPeople(queryString: string): void {
   if (queryString.length < 2) {

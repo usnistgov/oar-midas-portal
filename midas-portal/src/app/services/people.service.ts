@@ -4,6 +4,9 @@ import { ConfigurationService } from 'oarng';
 import { Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 
+/** NSD answers an org query with one map of id to name per organisation level. */
+export type OrgsByLevel = Record<string, Record<string, string>>;
+
 export interface NISTPerson {
   peopleID: number;
   lastName: string;
@@ -92,13 +95,33 @@ export class PeopleService {
    * Get a list of NIST organizations matching the search term.
    * @param searchTerm Query string, e.g. "divisionName=ITL"
    */
-  getNISTOrganizations(searchTerm: string): Observable<any[]> {
+  /**
+   * The org names worth offering as suggestions for what the user has typed so far.
+   * NSD answers with a map per organisation level, so the names have to be flattened
+   * out of it; a level's own key matches too, which is how a division or group code
+   * finds its name.
+   */
+  searchOrgNames(query: string): Observable<string[]> {
+    if (query.length < 2) return of([]);
+
+    return this.getNISTOrganizations(query.toUpperCase()).pipe(
+      map(raw => {
+        const q = query.toLowerCase();
+        const names = Object.entries(raw)
+          .flatMap(([level, orgs]) => Object.values(orgs)
+            .filter(name => name &&
+              (name.toLowerCase().includes(q) || level.toLowerCase().includes(q))));
+        return Array.from(new Set(names)).sort();
+      })
+    );
+  }
+
+  getNISTOrganizations(searchTerm: string): Observable<OrgsByLevel> {
     const url = `${this.orgAPI}?${searchTerm}`;
-    // console.log('orgAPI:', url);
-    return this.http.get<any[]>(url).pipe(
+    return this.http.get<OrgsByLevel>(url).pipe(
       catchError(err => {
         console.error('Error fetching NIST organizations:', err);
-        return of([]);
+        return of({} as OrgsByLevel);
       })
     );
   }
