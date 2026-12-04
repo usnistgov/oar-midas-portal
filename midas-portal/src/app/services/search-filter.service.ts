@@ -153,11 +153,6 @@ export class SearchFilterService {
     return criteriaParts(c);
   }
 
-  /** Returns a single comma-joined string of all parts (for summary). */
-  buildText(c: FilterCriteria): string {
-    return criteriaParts(c).join(', ');
-  }
-
   /** Persist a named filter in localStorage */
   saveCriteria(name: string, crit: FilterCriteria) {
     localStorage.setItem(

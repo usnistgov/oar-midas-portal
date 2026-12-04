@@ -152,7 +152,6 @@ describe('SearchComponent', () => {
           provide: SearchFilterService,
           useValue: Object.assign(new SearchFilterService(), {
             buildParts: jest.fn().mockReturnValue([]),
-            buildText: jest.fn().mockReturnValue(''),
             filterDmpOrDapList: jest.fn().mockReturnValue([])
           })
         }
@@ -551,6 +550,24 @@ describe('SearchComponent', () => {
 
       expect(component.dataSource.data).toEqual([]);
     });
+  });
+
+  // The pills are the only report of what the table is showing, so they have to track
+  // it.  Nothing in the criteria is a signal, so a computed over them would be worked
+  // out once and then stay as it was.
+  it('describes the filters the table is actually showing', () => {
+    const filterService = TestBed.inject(SearchFilterService);
+    (filterService.buildParts as jest.Mock).mockReturnValue(['Type: dap']);
+
+    component.resourceTypeControl.setValue(['dap']);
+    component.performSearch();
+
+    expect(component.filterParts()).toEqual(['Type: dap']);
+    expect(component.activeFilterCount()).toBe(1);
+
+    component.clearFilters();
+
+    expect(component.filterParts()).toEqual([]);
   });
 
   // One case per control, because the gap was a single control nobody had tried on

@@ -120,14 +120,16 @@ export class SearchComponent {
   beforeDate?: Date;
   afterDate?: Date;
 
-  filterParts = computed(() => {
-    const crit: FilterCriteria = this.currentCriteria();
-    return this.filterService.buildParts(crit);
-  });
+  /**
+   * What the table is currently showing. Nothing in the criteria is a signal -- they
+   * are form controls and plain fields -- so the pills are driven from what was last
+   * applied rather than recomputed from the panel.
+   */
+  private appliedCriteria = signal<FilterCriteria | null>(null);
 
-  filterSummary = computed(() => {
-    const crit: FilterCriteria = this.currentCriteria();
-    return this.filterService.buildText(crit);
+  filterParts = computed(() => {
+    const crit = this.appliedCriteria();
+    return crit ? this.filterService.buildParts(crit) : [];
   });
 
   /** Helper to bundle up all your component’s fields into one object */
@@ -415,9 +417,9 @@ export class SearchComponent {
 
     // clear any typed search
     this.searchTerm = '';
-    this.searchTerm = '';
     this.searchPerformed = false;
     this.hasFilters.set(false);
+    this.appliedCriteria.set(null);
 
     // reset form controls
     this.orgUnitControl.setValue('');
@@ -516,6 +518,7 @@ export class SearchComponent {
    */
   applyFilters() {
     const crit = this.currentCriteria();
+    this.appliedCriteria.set(crit);
     // everything goes through the subject, so an in-flight search is always superseded
     this.searchActive = hasAnyCriteria(crit);
     this.searchError = '';
@@ -546,6 +549,7 @@ export class SearchComponent {
     this.searchTerm = '';
     this.searchPerformed = false;
     this.hasFilters.set(false);
+    this.appliedCriteria.set(null);
 
     // 2) Autocomplete controls
     this.orgUnitControl.setValue('');

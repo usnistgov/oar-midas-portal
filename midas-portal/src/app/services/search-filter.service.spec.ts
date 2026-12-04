@@ -285,7 +285,6 @@ describe('SearchFilterService', () => {
 
     it('says nothing when no filter is set', () => {
       expect(service.buildParts(BASE_CRITERIA)).toEqual([]);
-      expect(service.buildText(BASE_CRITERIA)).toBe('');
     });
 
     it('names every selected status, spaces and all', () => {
@@ -310,11 +309,6 @@ describe('SearchFilterService', () => {
         'Type: dmp',
         'Has Publication',
       ]);
-    });
-
-    it('joins the parts into the one-line summary', () => {
-      expect(service.buildText({ ...BASE_CRITERIA, types: ['dmp'], statuses: ['edit'] }))
-        .toBe('Type: dmp, Status: Edit');
     });
 
     it('describes each kind of date filter', () => {
