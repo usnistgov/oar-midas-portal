@@ -6,14 +6,9 @@ import {
   signal,
   ViewChild
 } from '@angular/core';
-import {
-  MatChipEditedEvent,
-  MatChipInputEvent
-} from '@angular/material/chips';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatSort } from '@angular/material/sort';
 import { MatTableDataSource } from '@angular/material/table';
-import { COMMA, ENTER } from '@angular/cdk/keycodes';
 import { finalize, map, Observable, of, Subject, switchMap } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -68,12 +63,6 @@ type DmpOrDap = Dmp | Dap;
   styleUrls: ['./search.component.scss']
 })
 export class SearchComponent {
-  /** Key codes for MatChipInput (ENTER, COMMA) */
-  readonly separatorKeysCodes = [ENTER, COMMA] as const;
-
-  /** Whether to add chip on blur */
-  readonly addOnBlur = true;
-  
   // inject snackabars and dialogs
   private _snackBar = inject(MatSnackBar);
   private dialog = inject(MatDialog);
@@ -95,12 +84,6 @@ export class SearchComponent {
   searchTerm = '';
   /** Number of filters currently applied */
   activeFilterCount = computed(() => this.filterParts().length);
-  /** All keywords available (signal for reactivity) */
-  keywords = signal<string[]>([]);
-  /** Chips that have been typed but not yet applied */
-  pendingKeywords: string[] = [];
-  /** Chips currently applied as filters */
-  activeKeywords = signal<string[]>([]);
   /** Selected Org Unit (two-way bound) */
   selectedOrgUnit?: string;
   /** Mat-FormControl for org-unit autocomplete */
@@ -152,7 +135,8 @@ export class SearchComponent {
   private currentCriteria(): FilterCriteria {
     return {
       query: this.searchTerm,
-      keywords: this.activeKeywords(),
+      // this page has no keyword control; the criteria type is shared with My Records
+      keywords: [],
       orgUnit: this.orgUnitControl.value,
       owner: this.ownerControl.value,
       types: this.resourceTypeControl.value,
@@ -435,28 +419,18 @@ searchOrgIndex(queryString: string): void {
    */
   applyAdvancedSearch() {
     this.advancedSearchExpanded = false;
-    this.activeKeywords.set([...this.pendingKeywords]);
     this.applyFilters();
     this.hasFilters.set(this.pendingFilterCount > 0);
   }
 
   get pendingFilterCount(): number {
     let cnt = 0;
-    // 1) text search?
     if (this.searchTerm.trim()) cnt++;
-    // 2) keywords
-    if (this.pendingKeywords.length) cnt++;
-    // 3) org unit
     if (this.orgUnitControl.value) cnt++;
-    // 4) owner
     if (this.ownerControl.value) cnt++;
-    // 5) resource types
     if (this.resourceTypeControl.value.length) cnt++;
-    // 6) statuses
     if (this.statusControl.value.length) cnt++;
-    // 7) paper publication toggle
     if (this.hasPaperPublication) cnt++;
-    // 8–11) date filters
     if (this.dateFilterType === 'exact' && this.exactDate) cnt++;
     if (this.dateFilterType === 'before' && this.beforeDate) cnt++;
     if (this.dateFilterType === 'after' && this.afterDate) cnt++;
@@ -468,8 +442,8 @@ searchOrgIndex(queryString: string): void {
   }
 
   /**
-   * Resets the search UI to its original state: clears all text search, keywords,
-   * form controls, and date filters, and resets the table to the full list of DMPs.
+   * Resets the search UI to its original state: clears the text search, the form
+   * controls and the date filters, and puts the full list back in the table.
    * Called by the "Cancel" button in the advanced search panel.
    */
   cancelAdvancedSearch() {
@@ -480,10 +454,6 @@ searchOrgIndex(queryString: string): void {
     this.searchTerm = '';
     this.searchPerformed = false;
     this.hasFilters.set(false);
-
-    // clear pending & active keyword buffers
-    this.pendingKeywords = [];
-    this.activeKeywords.set([]);
 
     // reset form controls
     this.orgUnitControl.setValue('');
@@ -565,26 +535,6 @@ searchOrgIndex(queryString: string): void {
     this.downloadService.downloadRecords(selectedRecords, format).subscribe({ error: () => undefined });
   }
 
-  add(event: MatChipInputEvent): void {
-    const value = (event.value || '').trim();
-    if (value) {
-      this.pendingKeywords.push(value);
-    }
-    event.chipInput!.clear();
-  }
-
-  remove(kw: string): void {
-    this.pendingKeywords = this.pendingKeywords.filter(x => x !== kw);
-  }
-
-  edit(old: string, event: MatChipEditedEvent) {
-    const value = event.value.trim();
-    if (!value) {
-      return this.remove(old);
-    }
-    this.pendingKeywords = this.pendingKeywords.map(x => x === old ? value : x);
-  }
-
   onDateFilterChange() {
     this.exactDate = undefined;
     this.beforeDate = undefined;
@@ -624,21 +574,10 @@ searchOrgIndex(queryString: string): void {
    * Clears all filters and simulates loading (used by "Clear Filters" button).
    * Reset filters and table data.
    */
-  clearFilters() {
-    this._clearFilters();
-    this.pendingKeywords = [];
-    this.activeKeywords.set([]);
-
-  }
-
   /**
-   * Clear all filters and reset the table to the full list of DMPs.
-   * This method is called by cancelAdvancedSearch() and clearFilters().
-   * It resets all form controls, chips, and date filters. It also resets
-   * the table data and the paginator.
-   * Shows a snackbar to confirm the filters have been cleared.
+   * Resets every control and puts the full list back in the table.
    */
-  private _clearFilters() {
+  clearFilters() {
     // 1) Text search
     this.searchTerm = '';
     this.searchPerformed = false;
@@ -648,22 +587,18 @@ searchOrgIndex(queryString: string): void {
     this.orgUnitControl.setValue('');
     this.ownerControl.setValue('');
 
-    // 3) Keyword chips
-    this.pendingKeywords = [];
-    this.activeKeywords.set([]);
-
-    // 4) Date filters
+    // 3) Date filters
     this.dateFilterType = 'between';
     this.dateRange = { start: null, end: null };
     this.exactDate = undefined;
     this.beforeDate = undefined;
     this.afterDate = undefined;
 
-    // 5) Resource type & status chip-listboxes
+    // 4) Resource type & status chip-listboxes
     this.resourceTypeControl.setValue([]);
     this.statusControl.setValue([]);
 
-    // 6) Paper-publication checkbox
+    // 5) Paper-publication checkbox
     this.hasPaperPublication = false;
 
     // Reset table data back to full list
@@ -701,7 +636,7 @@ searchOrgIndex(queryString: string): void {
       // Build filter criteria the FilterService expects:
       const filterState: FilterCriteria = {
         query: this.searchTerm,
-        keywords: [...this.activeKeywords()],
+        keywords: [],
         orgUnit: this.orgUnitControl.value,
         owner: this.ownerControl.value,
         types: this.resourceTypeControl.value,
@@ -764,10 +699,6 @@ searchOrgIndex(queryString: string): void {
         this.exactDate = f.exactDate ? new Date(f.exactDate) : undefined;
         this.beforeDate = f.beforeDate ? new Date(f.beforeDate) : undefined;
         this.afterDate = f.afterDate ? new Date(f.afterDate) : undefined;
-
-        // 3) Restore chips
-        this.pendingKeywords = [...(f.keywords || [])];
-        this.activeKeywords.set([...(f.keywords || [])]);
 
         // 4) Finally apply
         this.searchPerformed = true;
