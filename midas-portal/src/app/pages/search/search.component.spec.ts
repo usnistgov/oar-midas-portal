@@ -500,4 +500,79 @@ describe('SearchComponent', () => {
       expect(component.statusControl.value).toEqual(['in press', 'unwell']);
     });
   });
+
+  // The type chips choose which collections to query instead of adding a clause to
+  // the query, so a type picked on its own builds no filter at all.  Nothing
+  // downstream may read "no clause" as "no search": that hands back every record of
+  // both types, which is the opposite of what was asked for.
+  describe('a type chosen on its own still scopes the search', () => {
+    let dataService: any;
+
+    beforeEach(() => {
+      dataService = TestBed.inject(DataService);
+      dataService.advancedSearch.mockClear();
+    });
+
+    it('shows DAPs alone', () => {
+      component.resourceTypeControl.setValue(['dap']);
+
+      component.performSearch();
+
+      expect(component.dataSource.data.map(r => r.id)).toEqual(['dap1']);
+    });
+
+    it('shows DMPs alone', () => {
+      component.resourceTypeControl.setValue(['dmp']);
+
+      component.performSearch();
+
+      expect(component.dataSource.data.map(r => r.id)).toEqual(['dmp1']);
+    });
+
+    // Nothing else is set, so there is no query to send: every record of the chosen
+    // collection is already in memory, and the endpoint rejects an empty filter.
+    it('answers from the preloaded records instead of querying', () => {
+      component.resourceTypeControl.setValue(['dap']);
+
+      component.performSearch();
+
+      expect(dataService.advancedSearch).not.toHaveBeenCalled();
+    });
+
+    // Only DMPs carry the publication flag, so this pair selects nothing by
+    // construction.  Falling back to the full listing states the opposite.
+    it('shows nothing, not everything, when the pair cannot match', () => {
+      component.resourceTypeControl.setValue(['dap']);
+      component.hasPaperPublication = true;
+
+      component.performSearch();
+
+      expect(component.dataSource.data).toEqual([]);
+    });
+  });
+
+  // One case per control, because the gap was a single control nobody had tried on
+  // its own.  The invariant is what the user ends up looking at, not which transport
+  // answered, so it holds wherever the narrowing happens.
+  describe('every criterion narrows the table', () => {
+    const ALL_RECORDS = 2;          // the mock data service holds one DMP and one DAP
+
+    const only: [string, (c: SearchComponent) => void][] = [
+      ['free text',          c => { c.searchTerm = 'carbon'; }],
+      ['an org unit',        c => { c.orgUnitControl.setValue('Material Measurement Laboratory'); }],
+      ['an owner',           c => { c.ownerControl.setValue('Plante, Raymond'); }],
+      ['a status',           c => { c.statusControl.setValue(['edit']); }],
+      ['a publication tick', c => { c.hasPaperPublication = true; }],
+      ['a date',             c => { c.dateFilterType = 'exact'; c.exactDate = new Date(2026, 5, 1); }],
+      ['a type',             c => { c.resourceTypeControl.setValue(['dap']); }],
+    ];
+
+    it.each(only)('narrows the table when the only criterion is %s', (_label, set) => {
+      set(component);
+
+      component.performSearch();
+
+      expect(component.dataSource.data.length).toBeLessThan(ALL_RECORDS);
+    });
+  });
 });

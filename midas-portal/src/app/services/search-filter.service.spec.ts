@@ -538,3 +538,55 @@ describe('searchTargets', () => {
     expect(searchTargets(crit({ hasPublication: true }))).toEqual(['dmp']);
   });
 });
+
+// A filter saved to localStorage comes back through JSON.parse, which has no Date
+// and keeps whatever nulls were written.  Both engines read the same criteria
+// object, so both have to survive one that did not come straight from the form.
+describe('criteria that arrive from storage rather than from the form', () => {
+  let service: SearchFilterService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    service = TestBed.inject(SearchFilterService);
+  });
+
+  it('accepts a date that JSON handed back as a string', () => {
+    const c = { ...BASE_CRITERIA, dateFilterType: 'exact',
+                exactDate: '2026-06-01T00:00:00.000Z' } as any;
+    expect(() => buildSearchFilter(c)).not.toThrow();
+  });
+
+  it('accepts a range whose ends JSON handed back as strings', () => {
+    const c = { ...BASE_CRITERIA, dateFilterType: 'between',
+                rangeStart: '2026-06-01', rangeEnd: '2026-06-15' } as any;
+    expect(() => buildSearchFilter(c)).not.toThrow();
+  });
+
+  it('survives a criteria object whose arrays came back null', () => {
+    const c = { ...BASE_CRITERIA, keywords: null, statuses: null, types: null } as any;
+    expect(() => buildSearchFilter(c)).not.toThrow();
+    expect(() => searchTargets(c)).not.toThrow();
+  });
+
+  // the client engine guards less than the query builder does, so the same
+  // criteria object can crash one page and not the other
+  it('filters in memory without throwing on those same null arrays', () => {
+    const c = { ...BASE_CRITERIA, keywords: null, statuses: null, types: null } as any;
+    expect(() => service.filterDmpOrDapList([makeDmp()], c)).not.toThrow();
+  });
+
+  // buildParts draws the pills the user reads, and the search path is about to ask it
+  // the same question, so a value it cannot format must not take the search down too
+  it('builds the filter pills without throwing on those same values', () => {
+    const c = { ...BASE_CRITERIA, keywords: null, dateFilterType: 'between',
+                rangeStart: '2026-06-01', rangeEnd: '2026-06-15' } as any;
+    expect(() => service.buildParts(c)).not.toThrow();
+  });
+
+  // advancedSearch resolves anything that is not "dap" to the DMP endpoint, so an
+  // unrecognised type does not just fail to match -- it searches the wrong records
+  it('never selects a collection it cannot resolve', () => {
+    expect(searchTargets({ ...BASE_CRITERIA, types: ['bogus'] }))
+      .toEqual(expect.not.arrayContaining(['bogus']));
+  });
+});
