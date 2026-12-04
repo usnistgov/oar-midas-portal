@@ -194,7 +194,7 @@ export class SearchFilterService {
       ...stored,
       query: stored.query || '',
       keywords: stored.keywords || [],
-      types: stored.types || [],
+      types: knownTypes(stored.types || []),
       // a state the app has since dropped would restore a chip the user cannot switch off
       statuses: knownStates(stored.statuses || []),
       hasPublication: !!stored.hasPublication,
@@ -397,9 +397,24 @@ export function hasAnyCriteria(c: FilterCriteria): boolean {
   return criteriaParts(c).length > 0;
 }
 
+/** The collections a record can live in. */
+const RECORD_TYPES = ['dmp', 'dap'] as const;
+export type RecordType = typeof RECORD_TYPES[number];
+
+/**
+ * Keeps only the types that name a collection.  advancedSearch sends anything that
+ * is not "dap" to the DMP endpoint, so an unrecognised type would search the wrong
+ * records rather than none.
+ */
+export function knownTypes(types: string[]): RecordType[] {
+  return types
+    .map(t => t.toLowerCase())
+    .filter((t): t is RecordType => (RECORD_TYPES as readonly string[]).includes(t));
+}
+
 /** Which collections to query. Only DMPs carry the publication flag. */
-export function searchTargets(c: FilterCriteria): ('dmp' | 'dap')[] {
-  const types = (c.types || []).map(t => t.toLowerCase()) as ('dmp' | 'dap')[];
-  const targets: ('dmp' | 'dap')[] = types.length ? types : ['dmp', 'dap'];
+export function searchTargets(c: FilterCriteria): RecordType[] {
+  const chosen = knownTypes(c.types || []);
+  const targets: RecordType[] = chosen.length ? chosen : [...RECORD_TYPES];
   return c.hasPublication ? targets.filter(t => t === 'dmp') : targets;
 }
