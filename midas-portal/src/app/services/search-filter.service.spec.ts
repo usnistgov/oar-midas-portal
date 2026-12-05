@@ -446,9 +446,49 @@ describe('buildSearchFilter', () => {
     expect(keys).toContain('primary_contact');
   });
 
-  it('matches keywords as case-insensitive substrings', () => {
-    const c = clauseFor(crit({ keywords: ['Chem'] }), 'data.keywords');
-    expect(c.$or[0]['data.keywords']).toEqual({ $regex: 'Chem', $options: 'i' });
+  /**
+   * Both collections store data.keywords as an array of strings -- a DAP's are mapped from the
+   * NERDm 'keyword' by mds3 -- and Mongo applies a regex to each element, so one clause serves
+   * both.  These pin the leniency the filter promises: any part of a keyword, any case.
+   */
+  describe('keywords', () => {
+    const regexFor = (entered: string) =>
+      clauseFor(crit({ keywords: [entered] }), 'data.keywords').$or[0]['data.keywords'];
+
+    it.each([
+      ['a whole keyword', 'chemistry'],
+      ['a different case', 'CHEMISTRY'],
+      ['a leading fragment', 'chem'],
+      ['a fragment from the middle', 'emist'],
+    ])('matches on %s', (_label, entered) => {
+      expect(regexFor(entered)).toEqual({ $regex: entered, $options: 'i' });
+    });
+
+    it('escapes a term that would otherwise be a pattern', () => {
+      // unescaped, '(' makes Mongo reject the whole query and '.*' would match every record
+      expect(regexFor('a(b').$regex).toBe('a\\(b');
+      expect(regexFor('.*').$regex).toBe('\\.\\*');
+    });
+
+    it('matches a record carrying any one of the terms', () => {
+      const c = clauseFor(crit({ keywords: ['chem', 'bio'] }), 'data.keywords');
+      expect(c.$or).toHaveLength(2);
+      expect(c.$or.map((o: any) => o['data.keywords'].$regex)).toEqual(['chem', 'bio']);
+    });
+
+    it('ignores a term that is only whitespace', () => {
+      expect(buildSearchFilter(crit({ keywords: ['  '] }))).toBeNull();
+    });
+  });
+
+  /**
+   * DBIO's check_query_structure rejects a query whose top-level keys are not Mongo operators,
+   * and it does not descend into the arrays $and holds -- so wrapping every clause in one $and
+   * is what lets field names like data.keywords through at all.  A bare clause would 500.
+   */
+  it('hands the endpoint a query whose top level is an operator', () => {
+    const filter = buildSearchFilter(crit({ keywords: ['chem'] })) as any;
+    expect(Object.keys(filter)).toEqual(['$and']);
   });
 
   it('matches org unit case-insensitively and tolerates the code suffix', () => {

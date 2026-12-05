@@ -111,6 +111,28 @@
                             role="img"
                             aria-label="Help: The owner or primary contact of the record">help</span>
 
+                        <mat-form-field appearance="outline" class="filter-field x-small-form-input">
+                            <mat-label>Keywords</mat-label>
+                            <mat-chip-grid #keywordGrid aria-label="Keyword filters">
+                                <mat-chip-row *ngFor="let kw of keywords" (removed)="removeKeyword(kw)">
+                                    {{ kw }}
+                                    <button matChipRemove [attr.aria-label]="'Remove keyword ' + kw">
+                                        <mat-icon>cancel</mat-icon>
+                                    </button>
+                                </mat-chip-row>
+                            </mat-chip-grid>
+                            <input placeholder="Add a keyword"
+                                [matChipInputFor]="keywordGrid"
+                                [matChipInputSeparatorKeyCodes]="separatorKeysCodes"
+                                [matChipInputAddOnBlur]="addOnBlur"
+                                (matChipInputTokenEnd)="addKeyword($event)" />
+                        </mat-form-field>
+
+                        <span class="material-symbols-outlined help-icon"
+                            matTooltip="Matches any part of a record's keywords, ignoring case."
+                            role="img"
+                            aria-label="Help: Matches any part of a record's keywords, ignoring case">help</span>
+
                     </div>
 
                     <!-- Date Filters -->

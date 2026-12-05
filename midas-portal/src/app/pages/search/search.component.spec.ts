@@ -403,6 +403,28 @@ describe('SearchComponent', () => {
       expect(JSON.stringify(filters.dap)).toContain('data.contactPoint.fn');
     });
 
+    it('sends a typed keyword to both collections', () => {
+      component.addKeyword({ value: 'Chem', chipInput: { clear: () => {} } } as any);
+      component.performSearch();
+
+      const [filters] = dataService.advancedSearch.mock.calls[0];
+      for (const target of ['dmp', 'dap']) {
+        const clause = (filters as any)[target].$and
+          .find((cl: any) => JSON.stringify(cl).includes('data.keywords'));
+        // case-insensitive and unanchored, so "Chem" finds a record tagged "biochemistry"
+        expect(clause.$or[0]['data.keywords']).toEqual({ $regex: 'Chem', $options: 'i' });
+      }
+    });
+
+    it('drops a keyword the user removed', () => {
+      component.addKeyword({ value: 'chem', chipInput: { clear: () => {} } } as any);
+      component.removeKeyword('chem');
+      component.performSearch();
+
+      expect(dataService.advancedSearch).not.toHaveBeenCalled();
+      expect(component.keywords).toEqual([]);
+    });
+
     it('shows the rows the server returned', () => {
       component.searchTerm = 'carbon';
       component.performSearch();
@@ -584,6 +606,7 @@ describe('SearchComponent', () => {
       ['a publication tick', c => { c.hasPaperPublication = true; }],
       ['a date',             c => { c.dateFilterType = 'exact'; c.exactDate = new Date(2026, 5, 1); }],
       ['a type',             c => { c.resourceTypeControl.setValue(['dap']); }],
+      ['a keyword',          c => { c.keywords = ['chem']; }],
     ];
 
     it.each(only)('narrows the table when the only criterion is %s', (_label, set) => {

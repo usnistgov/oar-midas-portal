@@ -9,6 +9,8 @@ import {
 import { MatPaginator } from '@angular/material/paginator';
 import { MatSort } from '@angular/material/sort';
 import { MatTableDataSource } from '@angular/material/table';
+import { COMMA, ENTER } from '@angular/cdk/keycodes';
+import { MatChipInputEvent } from '@angular/material/chips';
 import { finalize, map, Observable, of, Subject, switchMap } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -109,6 +111,10 @@ export class SearchComponent {
   resourceTypeControl = new FormControl<string[]>([], { nonNullable: true });
   /** ChipControl for statuses */
   statusControl = new FormControl<string[]>([], { nonNullable: true });
+  /** Keywords typed into the filter panel; the search matches any one of them. */
+  keywords: string[] = [];
+  readonly separatorKeysCodes = [ENTER, COMMA] as const;
+  readonly addOnBlur = true;
   /** Whether the “Has Publication” checkbox is checked */
   hasPaperPublication = false;
   /** Mode: 'exact' | 'before' | 'after' | 'between' */
@@ -136,8 +142,7 @@ export class SearchComponent {
   private currentCriteria(): FilterCriteria {
     return {
       query: this.searchTerm,
-      // this page has no keyword control; the criteria type is shared with My Records
-      keywords: [],
+      keywords: this.keywords,
       orgUnit: this.orgUnitControl.value,
       owner: this.ownerControl.value,
       types: this.resourceTypeControl.value,
@@ -319,6 +324,18 @@ export class SearchComponent {
         this.liveAnnouncer.announce(this.searchError, 'assertive');
       }
     });
+  }
+
+  addKeyword(event: MatChipInputEvent): void {
+    const value = (event.value || '').trim();
+    if (value && !this.keywords.includes(value)) {
+      this.keywords.push(value);
+    }
+    event.chipInput!.clear();
+  }
+
+  removeKeyword(kw: string): void {
+    this.keywords = this.keywords.filter(x => x !== kw);
   }
 
   getOrgs(queryString: string): void {
@@ -547,6 +564,7 @@ export class SearchComponent {
   clearFilters() {
     // 1) Text search
     this.searchTerm = '';
+    this.keywords = [];
     this.searchPerformed = false;
     this.hasFilters.set(false);
     this.appliedCriteria.set(null);
@@ -601,24 +619,7 @@ export class SearchComponent {
     dialogRef.afterClosed().subscribe(name => {
       if (!name) return;
 
-      // Build filter criteria the FilterService expects:
-      const filterState: FilterCriteria = {
-        query: this.searchTerm,
-        keywords: [],
-        orgUnit: this.orgUnitControl.value,
-        owner: this.ownerControl.value,
-        types: this.resourceTypeControl.value,
-        statuses: this.statusControl.value,
-        hasPublication: this.hasPaperPublication,
-        dateFilterType: this.dateFilterType,
-        rangeStart: this.dateRange.start,
-        rangeEnd: this.dateRange.end,
-        exactDate: this.exactDate,
-        beforeDate: this.beforeDate,
-        afterDate: this.afterDate
-      };
-
-      this.filterService.saveCriteria(name, filterState);
+      this.filterService.saveCriteria(name, this.currentCriteria());
       this._snackBar.open(`Filter "${name}" saved.`, 'Dismiss', { duration: 3000 });
     });
   }
@@ -639,6 +640,7 @@ export class SearchComponent {
       if (!f) return;
 
       this.searchTerm = f.query;
+      this.keywords = [...f.keywords];
       this.orgUnitControl.setValue(f.orgUnit || '');
       this.ownerControl.setValue(f.owner || '');
       this.resourceTypeControl.setValue(f.types);
