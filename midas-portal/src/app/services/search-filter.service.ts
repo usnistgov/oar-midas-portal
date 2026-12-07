@@ -150,62 +150,7 @@ export class SearchFilterService {
    * Returns an array of pill labels for the given criteria.
    */
   buildParts(c: FilterCriteria): string[] {
-    const parts: string[] = [];
-    // 1) text
-    if (c.query?.trim()) {
-      parts.push(`Search: “${c.query.trim()}”`);
-    }
-    // 2) keywords
-    if (c.keywords.length) {
-      parts.push(`Keywords: ${c.keywords.join(', ')}`);
-    }
-    // 3) org-unit
-    if (c.orgUnit) {
-      parts.push(`Org Unit: ${c.orgUnit}`);
-    }
-    // 4) owner
-    if (c.owner) {
-      parts.push(`Owner/Contact: ${c.owner}`);
-    }
-    // 5) types
-    if (c.types.length) {
-      parts.push(`Type: ${c.types.join(', ')}`);
-    }
-    // 6) statuses
-    if (c.statuses.length) {
-      parts.push(`Status: ${c.statuses.map(labelFor).join(', ')}`);
-    }
-    // 7) has publication
-    if (c.hasPublication) {
-      parts.push(`Has Publication`);
-    }
-    // date formatting helper (no commas, to avoid breaks in pills)
-    const fmt = (d: Date) =>
-      `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${d.getFullYear()}`;
-    // 8) between
-    if (c.dateFilterType === 'between' && c.rangeStart && c.rangeEnd) {
-      parts.push(`Date: ${fmt(c.rangeStart)} – ${fmt(c.rangeEnd)}`);
-    }
-    // 9) exact
-    if (c.dateFilterType === 'exact' && c.exactDate) {
-      parts.push(`Date: ${fmt(c.exactDate)}`);
-    }
-    // 10) before
-    if (c.dateFilterType === 'before' && c.beforeDate) {
-      parts.push(`Before: ${fmt(c.beforeDate)}`);
-    }
-    // 11) after
-    if (c.dateFilterType === 'after' && c.afterDate) {
-      parts.push(`After: ${fmt(c.afterDate)}`);
-    }
-    return parts;
-  }
-
-  /**
-   * Returns a single comma-joined string of all parts (for summary).
-   */
-  buildText(c: FilterCriteria): string {
-    return this.buildParts(c).join(', ');
+    return criteriaParts(c);
   }
 
   /** Persist a named filter in localStorage */
@@ -223,13 +168,37 @@ export class SearchFilterService {
       .map(k => k.slice(this.STORAGE_KEY_PREFIX.length));
   }
 
-  /** Load a saved criteria, or `null` if none */
+  /**
+   * Load a saved criteria, or `null` if there is none to load or it cannot be read.
+   * JSON carries no Date and keeps no shape, so the stored values are turned back
+   * into what the filter engines are typed to receive.
+   */
   loadCriteria(name: string): FilterCriteria | null {
     const raw = localStorage.getItem(this.STORAGE_KEY_PREFIX + name);
     if (!raw) return null;
-    const crit = JSON.parse(raw) as FilterCriteria;
-    crit.statuses = knownStates(crit.statuses || []);
-    return crit;
+
+    let stored: FilterCriteria;
+    try {
+      stored = JSON.parse(raw) as FilterCriteria;
+    } catch (err) {
+      console.error(`Could not read saved filter "${name}"`, err);
+      return null;
+    }
+
+    return {
+      ...stored,
+      query: stored.query || '',
+      keywords: stored.keywords || [],
+      types: knownTypes(stored.types || []),
+      // a state the app has since dropped would restore a chip the user cannot switch off
+      statuses: knownStates(stored.statuses || []),
+      hasPublication: !!stored.hasPublication,
+      exactDate: asDate(stored.exactDate),
+      beforeDate: asDate(stored.beforeDate),
+      afterDate: asDate(stored.afterDate),
+      rangeStart: asDate(stored.rangeStart) ?? null,
+      rangeEnd: asDate(stored.rangeEnd) ?? null,
+    };
   }
 }
 
@@ -250,6 +219,11 @@ function term(value: string | null | undefined): string {
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** What JSON.parse leaves behind where a Date was written. */
+function asDate(value: Date | string | null | undefined): Date | undefined {
+  return value ? new Date(value) : undefined;
 }
 
 function contains(value: string) {
@@ -356,9 +330,86 @@ export function buildSearchFilter(c: FilterCriteria, target: 'dmp' | 'dap' = 'dm
   return clauses.length ? { $and: clauses } : null;
 }
 
+/**
+ * The labels shown as filter pills, one per criterion that is set.  This is the single
+ * enumeration of what counts as a criterion: hasAnyCriteria reads the same list, so the
+ * search cannot disagree with the pills the user is looking at.
+ */
+function criteriaParts(c: FilterCriteria): string[] {
+  const parts: string[] = [];
+  // 1) text
+  if (c.query?.trim()) {
+    parts.push(`Search: “${c.query.trim()}”`);
+  }
+  // 2) keywords
+  if (c.keywords.length) {
+    parts.push(`Keywords: ${c.keywords.join(', ')}`);
+  }
+  // 3) org-unit
+  if (c.orgUnit) {
+    parts.push(`Org Unit: ${c.orgUnit}`);
+  }
+  // 4) owner
+  if (c.owner) {
+    parts.push(`Owner/Contact: ${c.owner}`);
+  }
+  // 5) types
+  if (c.types.length) {
+    parts.push(`Type: ${c.types.join(', ')}`);
+  }
+  // 6) statuses
+  if (c.statuses.length) {
+    parts.push(`Status: ${c.statuses.map(labelFor).join(', ')}`);
+  }
+  // 7) has publication
+  if (c.hasPublication) {
+    parts.push(`Has Publication`);
+  }
+  // date formatting helper (no commas, to avoid breaks in pills)
+  const fmt = (d: Date) =>
+    `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${d.getFullYear()}`;
+  // 8) between
+  if (c.dateFilterType === 'between' && c.rangeStart && c.rangeEnd) {
+    parts.push(`Date: ${fmt(c.rangeStart)} – ${fmt(c.rangeEnd)}`);
+  }
+  // 9) exact
+  if (c.dateFilterType === 'exact' && c.exactDate) {
+    parts.push(`Date: ${fmt(c.exactDate)}`);
+  }
+  // 10) before
+  if (c.dateFilterType === 'before' && c.beforeDate) {
+    parts.push(`Before: ${fmt(c.beforeDate)}`);
+  }
+  // 11) after
+  if (c.dateFilterType === 'after' && c.afterDate) {
+    parts.push(`After: ${fmt(c.afterDate)}`);
+  }
+  return parts;
+}
+
+/** Whether anything at all is filtered. */
+export function hasAnyCriteria(c: FilterCriteria): boolean {
+  return criteriaParts(c).length > 0;
+}
+
+/** The collections a record can live in. */
+const RECORD_TYPES = ['dmp', 'dap'] as const;
+export type RecordType = typeof RECORD_TYPES[number];
+
+/**
+ * Keeps only the types that name a collection.  advancedSearch sends anything that
+ * is not "dap" to the DMP endpoint, so an unrecognised type would search the wrong
+ * records rather than none.
+ */
+export function knownTypes(types: string[]): RecordType[] {
+  return types
+    .map(t => t.toLowerCase())
+    .filter((t): t is RecordType => (RECORD_TYPES as readonly string[]).includes(t));
+}
+
 /** Which collections to query. Only DMPs carry the publication flag. */
-export function searchTargets(c: FilterCriteria): ('dmp' | 'dap')[] {
-  const types = (c.types || []).map(t => t.toLowerCase()) as ('dmp' | 'dap')[];
-  const targets: ('dmp' | 'dap')[] = types.length ? types : ['dmp', 'dap'];
+export function searchTargets(c: FilterCriteria): RecordType[] {
+  const chosen = knownTypes(c.types || []);
+  const targets: RecordType[] = chosen.length ? chosen : [...RECORD_TYPES];
   return c.hasPublication ? targets.filter(t => t === 'dmp') : targets;
 }

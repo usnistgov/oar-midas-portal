@@ -73,7 +73,8 @@ function makeProviders(aclOverride?: Record<string, any>) {
     {
       provide: PeopleService,
       useValue: {
-        getNISTOrganizations: jest.fn().mockReturnValue(of({}))
+        getNISTOrganizations: jest.fn().mockReturnValue(of({})),
+        searchOrgNames: jest.fn().mockReturnValue(of([]))
       }
     },
     {

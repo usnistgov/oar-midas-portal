@@ -128,6 +128,7 @@ describe('SearchComponent', () => {
           provide: PeopleService,
           useValue: {
             getNISTOrganizations: jest.fn().mockReturnValue(of({})),
+            searchOrgNames: jest.fn().mockReturnValue(of([])),
             getNISTPersonnel: jest.fn().mockReturnValue(of({}))
           }
         },
@@ -147,12 +148,12 @@ describe('SearchComponent', () => {
           }
         },
         {
+          // the saved-filter storage is the real thing: these tests save and load through it
           provide: SearchFilterService,
-          useValue: {
+          useValue: Object.assign(new SearchFilterService(), {
             buildParts: jest.fn().mockReturnValue([]),
-            buildText: jest.fn().mockReturnValue(''),
             filterDmpOrDapList: jest.fn().mockReturnValue([])
-          }
+          })
         }
       ]
     }).compileComponents();
@@ -402,6 +403,28 @@ describe('SearchComponent', () => {
       expect(JSON.stringify(filters.dap)).toContain('data.contactPoint.fn');
     });
 
+    it('sends a typed keyword to both collections', () => {
+      component.addKeyword({ value: 'Chem', chipInput: { clear: () => {} } } as any);
+      component.performSearch();
+
+      const [filters] = dataService.advancedSearch.mock.calls[0];
+      for (const target of ['dmp', 'dap']) {
+        const clause = (filters as any)[target].$and
+          .find((cl: any) => JSON.stringify(cl).includes('data.keywords'));
+        // case-insensitive and unanchored, so "Chem" finds a record tagged "biochemistry"
+        expect(clause.$or[0]['data.keywords']).toEqual({ $regex: 'Chem', $options: 'i' });
+      }
+    });
+
+    it('drops a keyword the user removed', () => {
+      component.addKeyword({ value: 'chem', chipInput: { clear: () => {} } } as any);
+      component.removeKeyword('chem');
+      component.performSearch();
+
+      expect(dataService.advancedSearch).not.toHaveBeenCalled();
+      expect(component.keywords).toEqual([]);
+    });
+
     it('shows the rows the server returned', () => {
       component.searchTerm = 'carbon';
       component.performSearch();
@@ -498,6 +521,100 @@ describe('SearchComponent', () => {
       component.loadFilters();
 
       expect(component.statusControl.value).toEqual(['in press', 'unwell']);
+    });
+  });
+
+  // The type chips choose which collections to query instead of adding a clause to
+  // the query, so a type picked on its own builds no filter at all.  Nothing
+  // downstream may read "no clause" as "no search": that hands back every record of
+  // both types, which is the opposite of what was asked for.
+  describe('a type chosen on its own still scopes the search', () => {
+    let dataService: any;
+
+    beforeEach(() => {
+      dataService = TestBed.inject(DataService);
+      dataService.advancedSearch.mockClear();
+    });
+
+    it('shows DAPs alone', () => {
+      component.resourceTypeControl.setValue(['dap']);
+
+      component.performSearch();
+
+      expect(component.dataSource.data.map(r => r.id)).toEqual(['dap1']);
+    });
+
+    it('shows DMPs alone', () => {
+      component.resourceTypeControl.setValue(['dmp']);
+
+      component.performSearch();
+
+      expect(component.dataSource.data.map(r => r.id)).toEqual(['dmp1']);
+    });
+
+    // Nothing else is set, so there is no query to send: every record of the chosen
+    // collection is already in memory, and the endpoint rejects an empty filter.
+    it('answers from the preloaded records instead of querying', () => {
+      component.resourceTypeControl.setValue(['dap']);
+
+      component.performSearch();
+
+      expect(dataService.advancedSearch).not.toHaveBeenCalled();
+    });
+
+    // Only DMPs carry the publication flag, so this pair selects nothing by
+    // construction.  Falling back to the full listing states the opposite.
+    it('shows nothing, not everything, when the pair cannot match', () => {
+      component.resourceTypeControl.setValue(['dap']);
+      component.hasPaperPublication = true;
+
+      component.performSearch();
+
+      expect(component.dataSource.data).toEqual([]);
+    });
+  });
+
+  // The pills are the only report of what the table is showing, so they have to track
+  // it.  Nothing in the criteria is a signal, so a computed over them would be worked
+  // out once and then stay as it was.
+  it('describes the filters the table is actually showing', () => {
+    const filterService = TestBed.inject(SearchFilterService);
+    (filterService.buildParts as jest.Mock).mockReturnValue(['Type: dap']);
+
+    component.resourceTypeControl.setValue(['dap']);
+    component.performSearch();
+
+    expect(component.filterParts()).toEqual(['Type: dap']);
+    expect(component.activeFilterCount()).toBe(1);
+
+    component.clearFilters();
+
+    expect(component.filterParts()).toEqual([]);
+  });
+
+  // One case per control, because the gap was a single control nobody had tried on
+  // its own.  The invariant is what the user ends up looking at, not which transport
+  // answered, so it holds wherever the narrowing happens.
+  describe('every criterion narrows the table', () => {
+    const ALL_RECORDS = 2;          // the mock data service holds one DMP and one DAP
+
+    const only: [string, (c: SearchComponent) => void][] = [
+      ['free text',          c => { c.searchTerm = 'carbon'; }],
+      ['an org unit',        c => { c.orgUnitControl.setValue('Material Measurement Laboratory'); }],
+      ['an owner',           c => { c.ownerControl.setValue('Plante, Raymond'); }],
+      ['a status',           c => { c.statusControl.setValue(['edit']); }],
+      ['a publication tick', c => { c.hasPaperPublication = true; }],
+      ['a date',             c => { c.dateFilterType = 'exact'; c.exactDate = new Date(2026, 5, 1); }],
+      ['a type',             c => { c.resourceTypeControl.setValue(['dap']); }],
+      ['a keyword',          c => { c.keywords = ['chem']; }],
+    ];
+
+    it.each(only)('narrows the table when the only criterion is %s', (_label, set) => {
+      set(component);
+
+      component.performSearch();
+
+      expect(component.dataSource.data.length).toBeLessThan(ALL_RECORDS);
     });
   });
 });

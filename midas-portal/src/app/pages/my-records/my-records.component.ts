@@ -290,26 +290,8 @@ export class MyRecordsComponent implements OnInit, AfterViewInit {
   }
 
   getOrgs(query: string): void {
-    if (query.length < 2) {
-      this.orgSuggestions = [];
-      return;
-    }
-    this.peopleService.getNISTOrganizations(query.toUpperCase())
-      .subscribe((rawOrgs: Record<string, any>) => {
-        const flat: { name: string, key: string }[] = [];
-        Object.keys(rawOrgs).forEach(orgKey => {
-          Object.keys(rawOrgs[orgKey]).forEach(id => {
-            flat.push({ name: rawOrgs[orgKey][id], key: orgKey });
-          });
-        });
-        const q = query.toLowerCase();
-        this.orgSuggestions = Array.from(new Set(
-          flat
-            .filter(o => o.name.toLowerCase().includes(q) || o.key.toLowerCase().includes(q))
-            .map(o => o.name)
-            .filter(Boolean)
-        )).sort();
-      });
+    this.peopleService.searchOrgNames(query)
+      .subscribe(names => this.orgSuggestions = names);
   }
 
   isAllSelected(): boolean {

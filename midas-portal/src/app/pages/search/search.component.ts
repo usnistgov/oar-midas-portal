@@ -6,14 +6,11 @@ import {
   signal,
   ViewChild
 } from '@angular/core';
-import {
-  MatChipEditedEvent,
-  MatChipInputEvent
-} from '@angular/material/chips';
 import { MatPaginator } from '@angular/material/paginator';
 import { MatSort } from '@angular/material/sort';
 import { MatTableDataSource } from '@angular/material/table';
 import { COMMA, ENTER } from '@angular/cdk/keycodes';
+import { MatChipInputEvent } from '@angular/material/chips';
 import { finalize, map, Observable, of, Subject, switchMap } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -27,8 +24,8 @@ import { ExportService } from '../../services/export.service';
 import { DownloadService } from '../../services/download.service';
 import { DataService } from '../../services/data.service';
 import { PeopleService } from '../../services/people.service';
-import { FilterCriteria, SearchFilterService, buildSearchFilter, searchTargets } from '../../services/search-filter.service';
-import { RECORD_STATES, knownStates, statusClassFor, labelFor } from '../../shared/record-states';
+import { FilterCriteria, SearchFilterService, buildSearchFilter, hasAnyCriteria, searchTargets } from '../../services/search-filter.service';
+import { RECORD_STATES, statusClassFor, labelFor } from '../../shared/record-states';
 import { SelectionModel } from '@angular/cdk/collections';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 
@@ -68,12 +65,6 @@ type DmpOrDap = Dmp | Dap;
   styleUrls: ['./search.component.scss']
 })
 export class SearchComponent {
-  /** Key codes for MatChipInput (ENTER, COMMA) */
-  readonly separatorKeysCodes = [ENTER, COMMA] as const;
-
-  /** Whether to add chip on blur */
-  readonly addOnBlur = true;
-  
   // inject snackabars and dialogs
   private _snackBar = inject(MatSnackBar);
   private dialog = inject(MatDialog);
@@ -95,12 +86,6 @@ export class SearchComponent {
   searchTerm = '';
   /** Number of filters currently applied */
   activeFilterCount = computed(() => this.filterParts().length);
-  /** All keywords available (signal for reactivity) */
-  keywords = signal<string[]>([]);
-  /** Chips that have been typed but not yet applied */
-  pendingKeywords: string[] = [];
-  /** Chips currently applied as filters */
-  activeKeywords = signal<string[]>([]);
   /** Selected Org Unit (two-way bound) */
   selectedOrgUnit?: string;
   /** Mat-FormControl for org-unit autocomplete */
@@ -111,7 +96,6 @@ export class SearchComponent {
   ownerControl = new FormControl<string>('', { nonNullable: true });
   /** Options filtered as user types for owner */
   filteredOwners!: Observable<string[]>;
-  orgIndex: any[] | null = null;         // Cached orgs
   orgSuggestions: string[] = [];  
   peopleIndex: { id: string, fullName: string, lastName: string, firstName: string }[] | null = null;  // Cached people
   peopleSuggestions: string[] = [];   
@@ -127,6 +111,10 @@ export class SearchComponent {
   resourceTypeControl = new FormControl<string[]>([], { nonNullable: true });
   /** ChipControl for statuses */
   statusControl = new FormControl<string[]>([], { nonNullable: true });
+  /** Keywords typed into the filter panel; the search matches any one of them. */
+  keywords: string[] = [];
+  readonly separatorKeysCodes = [ENTER, COMMA] as const;
+  readonly addOnBlur = true;
   /** Whether the “Has Publication” checkbox is checked */
   hasPaperPublication = false;
   /** Mode: 'exact' | 'before' | 'after' | 'between' */
@@ -138,21 +126,23 @@ export class SearchComponent {
   beforeDate?: Date;
   afterDate?: Date;
 
-  filterParts = computed(() => {
-    const crit: FilterCriteria = this.currentCriteria();
-    return this.filterService.buildParts(crit);
-  });
+  /**
+   * What the table is currently showing. Nothing in the criteria is a signal -- they
+   * are form controls and plain fields -- so the pills are driven from what was last
+   * applied rather than recomputed from the panel.
+   */
+  private appliedCriteria = signal<FilterCriteria | null>(null);
 
-  filterSummary = computed(() => {
-    const crit: FilterCriteria = this.currentCriteria();
-    return this.filterService.buildText(crit);
+  filterParts = computed(() => {
+    const crit = this.appliedCriteria();
+    return crit ? this.filterService.buildParts(crit) : [];
   });
 
   /** Helper to bundle up all your component’s fields into one object */
   private currentCriteria(): FilterCriteria {
     return {
       query: this.searchTerm,
-      keywords: this.activeKeywords(),
+      keywords: this.keywords,
       orgUnit: this.orgUnitControl.value,
       owner: this.ownerControl.value,
       types: this.resourceTypeControl.value,
@@ -296,11 +286,24 @@ export class SearchComponent {
 
     this.searchRequests.pipe(
       switchMap(crit => {
+        const targets = searchTargets(crit);
+        // criteria no collection can satisfy: an empty table says that, the full list denies it
+        if (!targets.length) return of({ rows: [] as DmpOrDap[], failed: [] as ('dmp' | 'dap')[] });
+
         const filters = this.filtersFor(crit);
-        return Object.keys(filters).length
-          ? this.dataService.advancedSearch(filters)
-          : of({ rows: [...this.dataService.dmps(), ...this.dataService.daps()],
-                 failed: [] as ('dmp' | 'dap')[] });
+        // A type chosen on its own leaves its collection unconstrained, and the endpoint
+        // rejects an empty filter as malformed. Every record of that collection is already
+        // loaded, so it answers from memory while the constrained ones go to the server.
+        const loaded = (target: 'dmp' | 'dap'): DmpOrDap[] =>
+          target === 'dap' ? this.dataService.daps() : this.dataService.dmps();
+        const preloaded = targets.filter(target => !filters[target]).flatMap(loaded);
+
+        if (!Object.keys(filters).length) {
+          return of({ rows: preloaded, failed: [] as ('dmp' | 'dap')[] });
+        }
+        return this.dataService.advancedSearch(filters).pipe(
+          map(res => ({ rows: [...preloaded, ...res.rows], failed: res.failed }))
+        );
       }),
       takeUntilDestroyed()
     ).subscribe({
@@ -323,44 +326,22 @@ export class SearchComponent {
     });
   }
 
-  getOrgs(queryString: string): void {
-  if (queryString.length < 2) {
-    this.orgSuggestions = [];
-    this.orgIndex = null;
-    return;
+  addKeyword(event: MatChipInputEvent): void {
+    const value = (event.value || '').trim();
+    if (value && !this.keywords.includes(value)) {
+      this.keywords.push(value);
+    }
+    event.chipInput!.clear();
   }
-  // Always fetch for each query
-  this.peopleService.getNISTOrganizations(queryString.toUpperCase())
-    .subscribe((rawOrgs: { [key: string]: any }) => {
-      const flatOrgs: { id: string, name: string, key: string }[] = [];
-      Object.keys(rawOrgs).forEach(orgKey => {
-        const orgObj = rawOrgs[orgKey];
-        Object.keys(orgObj).forEach(id => {
-          flatOrgs.push({
-            id,
-            name: orgObj[id],
-            key: orgKey
-          });
-        });
-      });
-      this.orgIndex = flatOrgs;
-      this.searchOrgIndex(queryString);
-    });
-}
 
-searchOrgIndex(queryString: string): void {
-  if (!this.orgIndex) return;
-  const q = queryString.toLowerCase();
-  this.orgSuggestions = Array.from(new Set(
-    this.orgIndex
-      .filter(org =>
-        org.name.toLowerCase().includes(q) ||
-        org.key.toLowerCase().includes(q)
-      )
-      .map(org => org.name)
-      .filter(Boolean)
-  )).sort();
-}
+  removeKeyword(kw: string): void {
+    this.keywords = this.keywords.filter(x => x !== kw);
+  }
+
+  getOrgs(queryString: string): void {
+    this.peopleService.searchOrgNames(queryString)
+      .subscribe(names => this.orgSuggestions = names);
+  }
 
     getPeople(queryString: string): void {
   if (queryString.length < 2) {
@@ -435,41 +416,17 @@ searchOrgIndex(queryString: string): void {
    */
   applyAdvancedSearch() {
     this.advancedSearchExpanded = false;
-    this.activeKeywords.set([...this.pendingKeywords]);
     this.applyFilters();
-    this.hasFilters.set(this.pendingFilterCount > 0);
+    this.hasFilters.set(this.hasPendingFilters);
   }
 
-  get pendingFilterCount(): number {
-    let cnt = 0;
-    // 1) text search?
-    if (this.searchTerm.trim()) cnt++;
-    // 2) keywords
-    if (this.pendingKeywords.length) cnt++;
-    // 3) org unit
-    if (this.orgUnitControl.value) cnt++;
-    // 4) owner
-    if (this.ownerControl.value) cnt++;
-    // 5) resource types
-    if (this.resourceTypeControl.value.length) cnt++;
-    // 6) statuses
-    if (this.statusControl.value.length) cnt++;
-    // 7) paper publication toggle
-    if (this.hasPaperPublication) cnt++;
-    // 8–11) date filters
-    if (this.dateFilterType === 'exact' && this.exactDate) cnt++;
-    if (this.dateFilterType === 'before' && this.beforeDate) cnt++;
-    if (this.dateFilterType === 'after' && this.afterDate) cnt++;
-    if (
-      this.dateFilterType === 'between' &&
-      this.dateRange.start && this.dateRange.end
-    ) cnt++;
-    return cnt;
+  get hasPendingFilters(): boolean {
+    return hasAnyCriteria(this.currentCriteria());
   }
 
   /**
-   * Resets the search UI to its original state: clears all text search, keywords,
-   * form controls, and date filters, and resets the table to the full list of DMPs.
+   * Resets the search UI to its original state: clears the text search, the form
+   * controls and the date filters, and puts the full list back in the table.
    * Called by the "Cancel" button in the advanced search panel.
    */
   cancelAdvancedSearch() {
@@ -477,13 +434,9 @@ searchOrgIndex(queryString: string): void {
 
     // clear any typed search
     this.searchTerm = '';
-    this.searchTerm = '';
     this.searchPerformed = false;
     this.hasFilters.set(false);
-
-    // clear pending & active keyword buffers
-    this.pendingKeywords = [];
-    this.activeKeywords.set([]);
+    this.appliedCriteria.set(null);
 
     // reset form controls
     this.orgUnitControl.setValue('');
@@ -565,26 +518,6 @@ searchOrgIndex(queryString: string): void {
     this.downloadService.downloadRecords(selectedRecords, format).subscribe({ error: () => undefined });
   }
 
-  add(event: MatChipInputEvent): void {
-    const value = (event.value || '').trim();
-    if (value) {
-      this.pendingKeywords.push(value);
-    }
-    event.chipInput!.clear();
-  }
-
-  remove(kw: string): void {
-    this.pendingKeywords = this.pendingKeywords.filter(x => x !== kw);
-  }
-
-  edit(old: string, event: MatChipEditedEvent) {
-    const value = event.value.trim();
-    if (!value) {
-      return this.remove(old);
-    }
-    this.pendingKeywords = this.pendingKeywords.map(x => x === old ? value : x);
-  }
-
   onDateFilterChange() {
     this.exactDate = undefined;
     this.beforeDate = undefined;
@@ -602,8 +535,9 @@ searchOrgIndex(queryString: string): void {
    */
   applyFilters() {
     const crit = this.currentCriteria();
+    this.appliedCriteria.set(crit);
     // everything goes through the subject, so an in-flight search is always superseded
-    this.searchActive = Object.keys(this.filtersFor(crit)).length > 0;
+    this.searchActive = hasAnyCriteria(crit);
     this.searchError = '';
     this.isLoading = this.searchActive;
     if (this.searchActive) this.liveAnnouncer.announce('Searching', 'polite');
@@ -624,46 +558,33 @@ searchOrgIndex(queryString: string): void {
    * Clears all filters and simulates loading (used by "Clear Filters" button).
    * Reset filters and table data.
    */
-  clearFilters() {
-    this._clearFilters();
-    this.pendingKeywords = [];
-    this.activeKeywords.set([]);
-
-  }
-
   /**
-   * Clear all filters and reset the table to the full list of DMPs.
-   * This method is called by cancelAdvancedSearch() and clearFilters().
-   * It resets all form controls, chips, and date filters. It also resets
-   * the table data and the paginator.
-   * Shows a snackbar to confirm the filters have been cleared.
+   * Resets every control and puts the full list back in the table.
    */
-  private _clearFilters() {
+  clearFilters() {
     // 1) Text search
     this.searchTerm = '';
+    this.keywords = [];
     this.searchPerformed = false;
     this.hasFilters.set(false);
+    this.appliedCriteria.set(null);
 
     // 2) Autocomplete controls
     this.orgUnitControl.setValue('');
     this.ownerControl.setValue('');
 
-    // 3) Keyword chips
-    this.pendingKeywords = [];
-    this.activeKeywords.set([]);
-
-    // 4) Date filters
+    // 3) Date filters
     this.dateFilterType = 'between';
     this.dateRange = { start: null, end: null };
     this.exactDate = undefined;
     this.beforeDate = undefined;
     this.afterDate = undefined;
 
-    // 5) Resource type & status chip-listboxes
+    // 4) Resource type & status chip-listboxes
     this.resourceTypeControl.setValue([]);
     this.statusControl.setValue([]);
 
-    // 6) Paper-publication checkbox
+    // 5) Paper-publication checkbox
     this.hasPaperPublication = false;
 
     // Reset table data back to full list
@@ -698,86 +619,44 @@ searchOrgIndex(queryString: string): void {
     dialogRef.afterClosed().subscribe(name => {
       if (!name) return;
 
-      // Build filter criteria the FilterService expects:
-      const filterState: FilterCriteria = {
-        query: this.searchTerm,
-        keywords: [...this.activeKeywords()],
-        orgUnit: this.orgUnitControl.value,
-        owner: this.ownerControl.value,
-        types: this.resourceTypeControl.value,
-        statuses: this.statusControl.value,
-        hasPublication: this.hasPaperPublication,
-        dateFilterType: this.dateFilterType,
-        rangeStart: this.dateRange.start,
-        rangeEnd: this.dateRange.end,
-        exactDate: this.exactDate,
-        beforeDate: this.beforeDate,
-        afterDate: this.afterDate
-      };
-
-      localStorage.setItem(
-        `filter-${name}`,
-        JSON.stringify(filterState)
-      );
+      this.filterService.saveCriteria(name, this.currentCriteria());
       this._snackBar.open(`Filter "${name}" saved.`, 'Dismiss', { duration: 3000 });
     });
   }
 
   /**
-   * Opens a dialog to let the user pick a previously‐saved filter.
-   * When one is chosen, loads it, converts date‐strings back into Date objects,
-   * then applies the filters.
+   * Opens a dialog to let the user pick a previously-saved filter, then puts it back
+   * in the panel and searches with it.
    */
   loadFilters() {
-    const filterNames = Object
-      .keys(localStorage)
-      .filter(k => k.startsWith('filter-'))
-      .map(k => k.replace('filter-', ''));
-
     const dialogRef = this.dialog.open(LoadFilterDialogComponent, {
       width: '400px',
-      data: { filterNames }
+      data: { filterNames: this.filterService.listSavedNames() }
     });
 
     dialogRef.afterClosed().subscribe(name => {
       if (!name) return;
-      const raw = localStorage.getItem(`filter-${name}`);
-      if (!raw) return;
+      const f = this.filterService.loadCriteria(name);
+      if (!f) return;
 
-      try {
-        const f = JSON.parse(raw) as FilterCriteria;
+      this.searchTerm = f.query;
+      this.keywords = [...f.keywords];
+      this.orgUnitControl.setValue(f.orgUnit || '');
+      this.ownerControl.setValue(f.owner || '');
+      this.resourceTypeControl.setValue(f.types);
+      this.statusControl.setValue(f.statuses);
+      this.hasPaperPublication = f.hasPublication;
+      this.dateFilterType = f.dateFilterType;
+      this.dateRange = { start: f.rangeStart ?? null, end: f.rangeEnd ?? null };
+      this.exactDate = f.exactDate;
+      this.beforeDate = f.beforeDate;
+      this.afterDate = f.afterDate;
 
-        // 1) Restore controls
-        this.searchTerm = f.query || '';
-        this.orgUnitControl.setValue(f.orgUnit || '');
-        this.ownerControl.setValue(f.owner || '');
-        this.resourceTypeControl.setValue(f.types || []);
-        this.statusControl.setValue(knownStates(f.statuses || []));
-        this.hasPaperPublication = !!f.hasPublication;
-        this.dateFilterType = f.dateFilterType;
+      this.searchPerformed = true;
+      this.hasFilters.set(true);
+      this.applyFilters();
 
-        // 2) Convert dates back to Date instances
-        this.dateRange = {
-          start: f.rangeStart ? new Date(f.rangeStart) : null,
-          end: f.rangeEnd ? new Date(f.rangeEnd) : null
-        };
-        this.exactDate = f.exactDate ? new Date(f.exactDate) : undefined;
-        this.beforeDate = f.beforeDate ? new Date(f.beforeDate) : undefined;
-        this.afterDate = f.afterDate ? new Date(f.afterDate) : undefined;
-
-        // 3) Restore chips
-        this.pendingKeywords = [...(f.keywords || [])];
-        this.activeKeywords.set([...(f.keywords || [])]);
-
-        // 4) Finally apply
-        this.searchPerformed = true;
-        this.hasFilters.set(true);
-        this.applyFilters();
-
-        this._snackBar.open(`Filter "${name}" loaded.`, 'Dismiss', { duration: 3000 });
-      } catch (err) {
-        console.error('Failed to load filter', err);
-      }
+      this._snackBar.open(`Filter "${name}" loaded.`, 'Dismiss', { duration: 3000 });
     });
   }
 

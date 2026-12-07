@@ -285,7 +285,6 @@ describe('SearchFilterService', () => {
 
     it('says nothing when no filter is set', () => {
       expect(service.buildParts(BASE_CRITERIA)).toEqual([]);
-      expect(service.buildText(BASE_CRITERIA)).toBe('');
     });
 
     it('names every selected status, spaces and all', () => {
@@ -310,11 +309,6 @@ describe('SearchFilterService', () => {
         'Type: dmp',
         'Has Publication',
       ]);
-    });
-
-    it('joins the parts into the one-line summary', () => {
-      expect(service.buildText({ ...BASE_CRITERIA, types: ['dmp'], statuses: ['edit'] }))
-        .toBe('Type: dmp, Status: Edit');
     });
 
     it('describes each kind of date filter', () => {
@@ -452,9 +446,49 @@ describe('buildSearchFilter', () => {
     expect(keys).toContain('primary_contact');
   });
 
-  it('matches keywords as case-insensitive substrings', () => {
-    const c = clauseFor(crit({ keywords: ['Chem'] }), 'data.keywords');
-    expect(c.$or[0]['data.keywords']).toEqual({ $regex: 'Chem', $options: 'i' });
+  /**
+   * Both collections store data.keywords as an array of strings -- a DAP's are mapped from the
+   * NERDm 'keyword' by mds3 -- and Mongo applies a regex to each element, so one clause serves
+   * both.  These pin the leniency the filter promises: any part of a keyword, any case.
+   */
+  describe('keywords', () => {
+    const regexFor = (entered: string) =>
+      clauseFor(crit({ keywords: [entered] }), 'data.keywords').$or[0]['data.keywords'];
+
+    it.each([
+      ['a whole keyword', 'chemistry'],
+      ['a different case', 'CHEMISTRY'],
+      ['a leading fragment', 'chem'],
+      ['a fragment from the middle', 'emist'],
+    ])('matches on %s', (_label, entered) => {
+      expect(regexFor(entered)).toEqual({ $regex: entered, $options: 'i' });
+    });
+
+    it('escapes a term that would otherwise be a pattern', () => {
+      // unescaped, '(' makes Mongo reject the whole query and '.*' would match every record
+      expect(regexFor('a(b').$regex).toBe('a\\(b');
+      expect(regexFor('.*').$regex).toBe('\\.\\*');
+    });
+
+    it('matches a record carrying any one of the terms', () => {
+      const c = clauseFor(crit({ keywords: ['chem', 'bio'] }), 'data.keywords');
+      expect(c.$or).toHaveLength(2);
+      expect(c.$or.map((o: any) => o['data.keywords'].$regex)).toEqual(['chem', 'bio']);
+    });
+
+    it('ignores a term that is only whitespace', () => {
+      expect(buildSearchFilter(crit({ keywords: ['  '] }))).toBeNull();
+    });
+  });
+
+  /**
+   * DBIO's check_query_structure rejects a query whose top-level keys are not Mongo operators,
+   * and it does not descend into the arrays $and holds -- so wrapping every clause in one $and
+   * is what lets field names like data.keywords through at all.  A bare clause would 500.
+   */
+  it('hands the endpoint a query whose top level is an operator', () => {
+    const filter = buildSearchFilter(crit({ keywords: ['chem'] })) as any;
+    expect(Object.keys(filter)).toEqual(['$and']);
   });
 
   it('matches org unit case-insensitively and tolerates the code suffix', () => {
@@ -536,5 +570,72 @@ describe('searchTargets', () => {
 
   it('drops DAPs when the publication filter is on', () => {
     expect(searchTargets(crit({ hasPublication: true }))).toEqual(['dmp']);
+  });
+});
+
+// JSON carries no Date and keeps no shape, so loading is where a saved filter has to
+// become something the engines are typed to receive.  Everything downstream reads
+// FilterCriteria at its word.
+describe('a filter that has been through localStorage', () => {
+  let service: SearchFilterService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    service = TestBed.inject(SearchFilterService);
+    localStorage.clear();
+  });
+
+  afterEach(() => localStorage.clear());
+
+  it('comes back with dates, not the strings JSON left behind', () => {
+    const saved: FilterCriteria = {
+      ...BASE_CRITERIA, dateFilterType: 'between',
+      rangeStart: new Date(2026, 5, 1), rangeEnd: new Date(2026, 5, 15)
+    };
+    service.saveCriteria('mine', saved);
+
+    const back = service.loadCriteria('mine')!;
+
+    // the query it produces is the test of the round trip: a string date builds a
+    // different clause, or throws on the way there
+    expect(buildSearchFilter(back)).toEqual(buildSearchFilter(saved));
+  });
+
+  it('comes back with a single date the pills can format', () => {
+    service.saveCriteria('mine', {
+      ...BASE_CRITERIA, dateFilterType: 'exact', exactDate: new Date(2026, 5, 1)
+    });
+
+    const back = service.loadCriteria('mine')!;
+
+    expect(service.buildParts(back).length).toBe(1);
+  });
+
+  // a filter written by an older build, or one hand-edited in devtools, has fields
+  // the current shape says are always there
+  it('fills in the arrays a stored filter never had', () => {
+    localStorage.setItem('filter-mine',
+      JSON.stringify({ query: 'carbon', dateFilterType: 'between' }));
+
+    const back = service.loadCriteria('mine')!;
+
+    expect(() => service.buildParts(back)).not.toThrow();
+    expect(() => service.filterDmpOrDapList([makeDmp()], back)).not.toThrow();
+    expect(() => searchTargets(back)).not.toThrow();
+  });
+
+  it('returns null rather than throwing when the stored filter is not JSON', () => {
+    localStorage.setItem('filter-mine', '{not json');
+
+    expect(service.loadCriteria('mine')).toBeNull();
+  });
+});
+
+// advancedSearch resolves anything that is not "dap" to the DMP endpoint, so an
+// unrecognised type does not just fail to match -- it searches the wrong records
+describe('searchTargets rejects what it cannot resolve', () => {
+  it('never selects a collection it cannot resolve', () => {
+    expect(searchTargets({ ...BASE_CRITERIA, types: ['bogus'] }))
+      .toEqual(expect.not.arrayContaining(['bogus']));
   });
 });
