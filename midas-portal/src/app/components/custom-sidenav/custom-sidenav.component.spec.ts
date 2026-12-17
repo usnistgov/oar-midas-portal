@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { MatSnackBarModule } from '@angular/material/snack-bar';
@@ -441,4 +443,21 @@ describe('CustomSidenavComponent', () => {
       expect(newComponent.variant()).toBe('dark');
     });
   });
+
+  // The component spec runs with NO_ERRORS_SCHEMA, so Material's directives never
+  // instantiate and the ripple cannot be asserted on in the DOM. Reading the real
+  // stylesheet is the only way to catch this one coming back.
+  describe('collapsed header stylesheet', () => {
+    const css = readFileSync(join(__dirname, 'custom-sidenav.component.scss'), 'utf8');
+    const collapsed = css.slice(css.indexOf('&.collapsed'));
+
+    it('keeps each collapsed control its own containing block', () => {
+      // Material's hover layer and touch target are position:absolute. A static
+      // button hands them to .sidenav-header, where they stretch across the whole
+      // header, paint as a full-height ellipse, and swallow every click in it.
+      expect(collapsed).not.toMatch(/position:\s*static/);
+      expect(collapsed).toMatch(/position:\s*relative/);
+    });
+  });
+
 });
