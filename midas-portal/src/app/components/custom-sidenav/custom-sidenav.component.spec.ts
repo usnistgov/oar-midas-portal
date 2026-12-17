@@ -37,9 +37,9 @@ describe('CustomSidenavComponent', () => {
 
     jest.spyOn(window, 'alert').mockImplementation(() => {});
 
-    // Clear localStorage and set expanded state (default is collapsed=true when empty)
+    // The sidenav always opens collapsed now, whatever is stored, so tests that
+    // need the expanded state call toggleSidenav() rather than seeding storage.
     localStorage.clear();
-    localStorage.setItem('sidenavCollapsed', 'false');
 
     TestBed.resetTestingModule();
 
@@ -107,10 +107,10 @@ describe('CustomSidenavComponent', () => {
 
       fixture.detectChanges();
 
-      expect(component.sideNavCollapsed()).toBe(false);
+      expect(component.sideNavCollapsed()).toBe(true);
       expect(component.family()).toBe('theme-light');
       expect(component.variant()).toBe('light');
-      expect(component.profilePicSize()).toBe('86');
+      expect(component.profilePicSize()).toBe('32');
     });
   });
 
@@ -125,31 +125,40 @@ describe('CustomSidenavComponent', () => {
     });
 
     it('should toggle sidenav state', () => {
-      expect(component.sideNavCollapsed()).toBe(false);
-      
+      expect(component.sideNavCollapsed()).toBe(true);
+
       component.toggleSidenav();
-      
+
+      expect(component.sideNavCollapsed()).toBe(false);
+      expect(localStorage.getItem('sidenavCollapsed')).toBe('false');
+
+      component.toggleSidenav();
+
       expect(component.sideNavCollapsed()).toBe(true);
       expect(localStorage.getItem('sidenavCollapsed')).toBe('true');
     });
 
     it('should update profile pic size when toggled', () => {
-      expect(component.profilePicSize()).toBe('86');
-      
-      component.toggleSidenav();
-      
       expect(component.profilePicSize()).toBe('32');
+
+      component.toggleSidenav();
+
+      expect(component.profilePicSize()).toBe('86');
     });
 
     it('should update sidenav width when toggled', () => {
-      expect(component.sideNavWidth()).toBe('320px');
-      
-      component.toggleSidenav();
-      
       expect(component.sideNavWidth()).toBe('64px');
+
+      component.toggleSidenav();
+
+      expect(component.sideNavWidth()).toBe('320px');
     });
 
     it('should stack the tour trigger above the profile avatar when collapsed', () => {
+      // starts collapsed now, so expand first to keep the expanded size covered
+      component.toggleSidenav();
+      fixture.detectChanges();
+
       const expandedAvatar = fixture.nativeElement.querySelector('img[src*="profile-avatar"]');
       expect(expandedAvatar).toBeTruthy();
       expect(expandedAvatar.getAttribute('width')).toBe('86');
@@ -168,6 +177,25 @@ describe('CustomSidenavComponent', () => {
       expect(collapsedAvatar.getAttribute('width')).toBe('32');
       expect(collapsedAvatar.getAttribute('height')).toBe('32');
       expect(tourTrigger.nextElementSibling).toBe(collapsedAvatar);
+    });
+
+    it('keeps the guided tour anchor on the collapse toggle', () => {
+      // tour.service.ts gates the whole tour on waitForElement('[data-tour="sidebar-toggle"]')
+      const btn = fixture.nativeElement.querySelector('.collapse-toggle');
+      expect(btn).toBeTruthy();
+      expect(btn.getAttribute('data-tour')).toBe('sidebar-toggle');
+    });
+
+    it('labels the collapse toggle with the action it performs', () => {
+      const btn = fixture.nativeElement.querySelector('.collapse-toggle');
+      expect(btn.getAttribute('aria-label')).toBe('Expand sidebar');
+      expect(btn.getAttribute('aria-expanded')).toBe('false');
+
+      component.toggleSidenav();
+      fixture.detectChanges();
+
+      expect(btn.getAttribute('aria-label')).toBe('Collapse sidebar');
+      expect(btn.getAttribute('aria-expanded')).toBe('true');
     });
 
     it('should handle showHeaderText timing correctly', (done) => {
@@ -348,8 +376,8 @@ describe('CustomSidenavComponent', () => {
 
   describe('LocalStorage Integration', () => {
     // FIXED: Made function async and properly handled TestBed reset
-    it('should read collapsed state from localStorage', async () => {
-      localStorage.setItem('sidenavCollapsed', 'true');
+    it('opens collapsed even when a previous session stored expanded', async () => {
+      localStorage.setItem('sidenavCollapsed', 'false');
       
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({

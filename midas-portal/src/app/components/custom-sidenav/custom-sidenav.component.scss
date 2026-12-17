@@ -25,6 +25,8 @@
 
   .header-text {
     height: 3rem;
+    // Both top corners hold a control; keep a long "First Last (winId)" clear of them.
+    padding: 0 56px;
 
     h3 {
       margin: 0;
@@ -46,16 +48,51 @@
     margin: 8px;
   }
 
+  .collapse-toggle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 8px;
+  }
+
+  // Material sizes an icon button's hover layer and its 48px touch target from
+  // tokens, and both paint outside the 40px face you can see.  Pin the box and
+  // clip to it, so hovering a control highlights that control and nothing else.
+  // 40px still clears the WCAG 2.2 AA minimum target of 24px.
+  .help-button,
+  .collapse-toggle {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 8px;
+    line-height: 40px;
+    border-radius: 50%;
+    overflow: hidden;
+    --mdc-icon-button-state-layer-size: 40px;
+  }
+
   &.collapsed {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    // 16px, not 8px: each control's hover circle needs clear air around it, and
+    // at 8px the help button's reached the avatar below it.
+    gap: 16px;
     padding-top: 8px;
 
     .help-button {
       position: static;
       margin: 0;
+    }
+
+    // 64px of rail cannot hold two controls side by side, so the toggle joins the
+    // column.  order: -1 puts it first, above help and the avatar.
+    .collapse-toggle {
+      position: static;
+      margin: 0;
+      order: -1;
     }
 
     img {

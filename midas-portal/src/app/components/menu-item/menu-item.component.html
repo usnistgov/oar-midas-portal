@@ -3,6 +3,8 @@
   <a mat-list-item href="#"
      (click)="toggleNestedMenu(); $event.preventDefault()"
      class="menu-item"
+     [matTooltip]="collapsed() ? item().name : null"
+     matTooltipPosition="right"
      [attr.aria-label]="collapsed() ? item().name + ' menu, ' + (nestedMenuOpened() ? 'expanded' : 'collapsed') : null"
      [attr.aria-expanded]="nestedMenuOpened()">
     <mat-icon matListItemIcon aria-hidden="true">
@@ -66,8 +68,12 @@
   <!-- Leaf node: internal or external link -->
   <ng-container *ngIf="isInternalRoute(item()); else externalLink">
     <a mat-list-item [routerLink]="item().link" routerLinkActive="selected-menu-item" #rla="routerLinkActive"
-      [activated]="rla.isActive" class="menu-item" [attr.data-tour]="item().key === 'searchExport' ? 'search-export-menu' : null">
-      <mat-icon matListItemIcon [fontSet]="rla.isActive ? 'material-icons' : 'material-icons-outlined'">
+      [activated]="rla.isActive" class="menu-item"
+      [matTooltip]="collapsed() ? item().name : null"
+      matTooltipPosition="right"
+      [attr.aria-label]="collapsed() ? item().name : null"
+      [attr.data-tour]="item().key === 'searchExport' ? 'search-export-menu' : null">
+      <mat-icon matListItemIcon aria-hidden="true" [fontSet]="rla.isActive ? 'material-icons' : 'material-icons-outlined'">
         {{ item().icon }}
       </mat-icon>
       <span matListItemTitle *ngIf="!collapsed()">
@@ -81,7 +87,9 @@
        target="_blank"
        rel="noopener"
        class="menu-item"
-       [attr.aria-label]="collapsed() ? item().name + ' (opens in new tab)' : item().name + ' (opens in new tab)'">
+       [matTooltip]="collapsed() ? item().name : null"
+       matTooltipPosition="right"
+       [attr.aria-label]="item().name + ' (opens in new tab)'">
       <mat-icon matListItemIcon aria-hidden="true">
         {{ item().icon }}
       </mat-icon>

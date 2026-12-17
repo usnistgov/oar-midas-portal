@@ -3,6 +3,10 @@ import { HttpClientTestingModule, HttpTestingController } from '@angular/common/
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialogModule } from '@angular/material/dialog';
 import { RouterTestingModule } from '@angular/router/testing';
+import { MatListModule } from '@angular/material/list';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltip, MatTooltipModule } from '@angular/material/tooltip';
+import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { signal } from '@angular/core';
 import { MenuItemComponent } from './menu-item.component';
@@ -27,7 +31,12 @@ describe('MenuItemComponent', () => {
         RouterTestingModule,
         MatSnackBarModule,
         MatDialogModule,
-        NoopAnimationsModule
+        NoopAnimationsModule,
+        // Without these the list, icon and tooltip directives never instantiate,
+        // so the template renders as inert markup and asserting on it proves nothing.
+        MatListModule,
+        MatIconModule,
+        MatTooltipModule
       ],
       providers: [
         {
@@ -113,6 +122,41 @@ describe('MenuItemComponent', () => {
     
     expect(component.isInternalRoute(internalItem)).toBe(true);
     expect(component.isInternalRoute(externalItem)).toBe(false);
+  });
+
+  it('names a collapsed leaf item with a tooltip and an aria-label', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'dash', name: 'Dashboard', icon: 'dashboard', link: '/dashboard'
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', true);
+    fixture.detectChanges();
+
+    const link = fixture.debugElement.query(By.directive(MatTooltip));
+    expect(link.injector.get(MatTooltip).message).toBe('Dashboard');
+    expect(link.nativeElement.getAttribute('aria-label')).toBe('Dashboard');
+  });
+
+  it('sets no tooltip while the item name is on screen', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'dash', name: 'Dashboard', icon: 'dashboard', link: '/dashboard'
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', false);
+    fixture.detectChanges();
+
+    const link = fixture.debugElement.query(By.directive(MatTooltip));
+    expect(link.injector.get(MatTooltip).message).toBeFalsy();
+  });
+
+  it('names a collapsed parent item with a tooltip', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'new', name: 'Create New', icon: 'add', link: '#',
+      subItems: [{ key: 'dmp', name: 'DMP', icon: 'add', link: '/dmp' }]
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', true);
+    fixture.detectChanges();
+
+    const link = fixture.debugElement.query(By.directive(MatTooltip));
+    expect(link.injector.get(MatTooltip).message).toBe('Create New');
   });
 
   it('should toggle nested menu when item has subItems', () => {
