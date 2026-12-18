@@ -3,6 +3,11 @@ import { HttpClientTestingModule, HttpTestingController } from '@angular/common/
 import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialogModule } from '@angular/material/dialog';
 import { RouterTestingModule } from '@angular/router/testing';
+import { MatListModule } from '@angular/material/list';
+import { MatIconModule } from '@angular/material/icon';
+import { MatTooltip, MatTooltipModule } from '@angular/material/tooltip';
+import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
+import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { signal } from '@angular/core';
 import { MenuItemComponent } from './menu-item.component';
@@ -27,7 +32,13 @@ describe('MenuItemComponent', () => {
         RouterTestingModule,
         MatSnackBarModule,
         MatDialogModule,
-        NoopAnimationsModule
+        NoopAnimationsModule,
+        // Without these the list, icon and tooltip directives never instantiate,
+        // so the template renders as inert markup and asserting on it proves nothing.
+        MatListModule,
+        MatIconModule,
+        MatTooltipModule,
+        MatMenuModule
       ],
       providers: [
         {
@@ -113,6 +124,78 @@ describe('MenuItemComponent', () => {
     
     expect(component.isInternalRoute(internalItem)).toBe(true);
     expect(component.isInternalRoute(externalItem)).toBe(false);
+  });
+
+  it('names a collapsed leaf item with a tooltip and an aria-label', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'dash', name: 'Dashboard', icon: 'dashboard', link: '/dashboard'
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', true);
+    fixture.detectChanges();
+
+    const link = fixture.debugElement.query(By.directive(MatTooltip));
+    expect(link.injector.get(MatTooltip).message).toBe('Dashboard');
+    expect(link.nativeElement.getAttribute('aria-label')).toBe('Dashboard');
+  });
+
+  it('sets no tooltip while the item name is on screen', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'dash', name: 'Dashboard', icon: 'dashboard', link: '/dashboard'
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', false);
+    fixture.detectChanges();
+
+    const link = fixture.debugElement.query(By.directive(MatTooltip));
+    expect(link.injector.get(MatTooltip).message).toBeFalsy();
+  });
+
+  it('names a collapsed parent item with a tooltip', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'new', name: 'Create New', icon: 'add', link: '#',
+      subItems: [{ key: 'dmp', name: 'DMP', icon: 'add', link: '/dmp' }]
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', true);
+    fixture.detectChanges();
+
+    const link = fixture.debugElement.query(By.directive(MatTooltip));
+    expect(link.injector.get(MatTooltip).message).toBe('Create New');
+  });
+
+  it('opens a collapsed parent\'s sub-items in a flyout', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'createNew', name: 'Create New…', icon: 'add', link: '#',
+      subItems: [
+        { key: 'createDmp', name: 'Data Management Plan', icon: 'description', link: '/dmp' },
+        { key: 'createDap', name: 'Digital Asset Publication', icon: 'folder', link: 'https://example.test/dap' }
+      ]
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', true);
+    fixture.detectChanges();
+
+    const trigger = fixture.debugElement.query(By.directive(MatMenuTrigger));
+    expect(trigger).toBeTruthy();
+
+    trigger.injector.get(MatMenuTrigger).openMenu();
+    fixture.detectChanges();
+
+    const items = document.querySelectorAll('.mat-mdc-menu-item');
+    expect(items.length).toBe(2);
+    expect(items[0].textContent).toContain('Data Management Plan');
+    expect(items[1].textContent).toContain('Digital Asset Publication');
+
+    trigger.injector.get(MatMenuTrigger).closeMenu();
+    fixture.detectChanges();
+  });
+
+  it('uses the inline list, not a flyout, when expanded', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'createNew', name: 'Create New…', icon: 'add', link: '#',
+      subItems: [{ key: 'createDmp', name: 'Data Management Plan', icon: 'description', link: '/dmp' }]
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', false);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.directive(MatMenuTrigger))).toBeNull();
   });
 
   it('should toggle nested menu when item has subItems', () => {

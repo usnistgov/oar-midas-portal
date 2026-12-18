@@ -1,17 +1,57 @@
 <ng-container *ngIf="item().subItems; else noSubItems">
-  <!-- Parent with subItems: just a clickable div or button to toggle -->
+  <!-- Collapsed, there is no room to open the sub-items underneath, so the parent
+       opens them in a flyout beside the rail instead.  Without this the control is
+       dead: toggleNestedMenu() flips a flag the collapsed template never reads. -->
+  <ng-container *ngIf="collapsed()">
+    <a mat-list-item href="#"
+       (click)="$event.preventDefault()"
+       [matMenuTriggerFor]="subMenu"
+       class="menu-item"
+       [matTooltip]="item().name"
+       matTooltipPosition="right"
+       [attr.aria-label]="item().name + ' menu'">
+      <mat-icon matListItemIcon aria-hidden="true">
+        {{ item().icon }}
+      </mat-icon>
+    </a>
+    <mat-menu #subMenu="matMenu" xPosition="after">
+      <div *ngFor="let subItem of item().subItems">
+        <ng-container *ngIf="isInternalRoute(subItem); else flyoutExternalLink">
+          <a mat-menu-item
+             [routerLink]="subItem.link"
+             (click)="setActive(subItem)">
+            <mat-icon aria-hidden="true">{{ subItem.icon }}</mat-icon>
+            <span>{{ subItem.name }}</span>
+          </a>
+        </ng-container>
+        <ng-template #flyoutExternalLink>
+          <a mat-menu-item
+             [href]="subItem.link"
+             target="_blank"
+             rel="noopener"
+             (click)="setActive(subItem)"
+             [attr.aria-label]="subItem.name + ' (opens in new tab)'">
+            <mat-icon aria-hidden="true">{{ subItem.icon }}</mat-icon>
+            <span>{{ subItem.name }}</span>
+          </a>
+        </ng-template>
+      </div>
+    </mat-menu>
+  </ng-container>
+
+  <!-- Expanded: the sub-items open underneath, as before -->
   <a mat-list-item href="#"
+     *ngIf="!collapsed()"
      (click)="toggleNestedMenu(); $event.preventDefault()"
      class="menu-item"
-     [attr.aria-label]="collapsed() ? item().name + ' menu, ' + (nestedMenuOpened() ? 'expanded' : 'collapsed') : null"
      [attr.aria-expanded]="nestedMenuOpened()">
     <mat-icon matListItemIcon aria-hidden="true">
       {{ item().icon }}
     </mat-icon>
-    <span matListItemTitle *ngIf="!collapsed()">
+    <span matListItemTitle>
       {{ item().name }}
     </span>
-    <span matListItemMeta *ngIf="!collapsed()">
+    <span matListItemMeta>
       <mat-icon aria-hidden="true">
         {{ nestedMenuOpened() ? 'expand_less' : 'expand_more' }}
       </mat-icon>
@@ -66,8 +106,12 @@
   <!-- Leaf node: internal or external link -->
   <ng-container *ngIf="isInternalRoute(item()); else externalLink">
     <a mat-list-item [routerLink]="item().link" routerLinkActive="selected-menu-item" #rla="routerLinkActive"
-      [activated]="rla.isActive" class="menu-item" [attr.data-tour]="item().key === 'searchExport' ? 'search-export-menu' : null">
-      <mat-icon matListItemIcon [fontSet]="rla.isActive ? 'material-icons' : 'material-icons-outlined'">
+      [activated]="rla.isActive" class="menu-item"
+      [matTooltip]="collapsed() ? item().name : null"
+      matTooltipPosition="right"
+      [attr.aria-label]="collapsed() ? item().name : null"
+      [attr.data-tour]="item().key === 'searchExport' ? 'search-export-menu' : null">
+      <mat-icon matListItemIcon aria-hidden="true" [fontSet]="rla.isActive ? 'material-icons' : 'material-icons-outlined'">
         {{ item().icon }}
       </mat-icon>
       <span matListItemTitle *ngIf="!collapsed()">
@@ -81,7 +125,9 @@
        target="_blank"
        rel="noopener"
        class="menu-item"
-       [attr.aria-label]="collapsed() ? item().name + ' (opens in new tab)' : item().name + ' (opens in new tab)'">
+       [matTooltip]="collapsed() ? item().name : null"
+       matTooltipPosition="right"
+       [attr.aria-label]="item().name + ' (opens in new tab)'">
       <mat-icon matListItemIcon aria-hidden="true">
         {{ item().icon }}
       </mat-icon>

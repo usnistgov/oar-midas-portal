@@ -17,7 +17,14 @@
     <p>{{ group() }}</p>
   </div>
 
-  <button mat-icon-button (click)="toggleSidenav()" matTooltip="Collapse/Expand" data-tour="sidebar-toggle">
+  <button
+    mat-icon-button
+    class="collapse-toggle"
+    (click)="toggleSidenav()"
+    [matTooltip]="sideNavCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+    [attr.aria-label]="sideNavCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+    [attr.aria-expanded]="!sideNavCollapsed()"
+    data-tour="sidebar-toggle">
     <mat-icon>
       <span class="material-symbols-outlined toolbar-menu-icon">
           {{ sideNavCollapsed() ? 'left_panel_open' : 'left_panel_close' }}

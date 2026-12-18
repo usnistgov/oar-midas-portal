@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { MatTableModule } from '@angular/material/table';
 import { signal, WritableSignal, NO_ERRORS_SCHEMA } from '@angular/core';
 import { ExpandedTableDialogComponent } from './expanded-table-dialog.component';
 import { DataService } from '../../services/data.service';
@@ -20,7 +21,8 @@ describe('ExpandedTableDialogComponent', () => {
 
     TestBed.configureTestingModule({
       declarations: [ExpandedTableDialogComponent],
-      imports: [NoopAnimationsModule],
+      // MatTableModule, or no row ever renders and a DOM assertion proves nothing.
+      imports: [NoopAnimationsModule, MatTableModule],
       providers: [
         { provide: MAT_DIALOG_DATA, useValue: { content: FakeContent, ...widget } },
         {
@@ -65,6 +67,23 @@ describe('ExpandedTableDialogComponent', () => {
     myDapsSignal.set([{ id: 'dap-1' }, { id: 'dap-2' }]);
     fixture.detectChanges();
     expect(component.dataSource.data.length).toBe(2);
+  });
+
+  // Clicking the status tag should land where clicking the name lands; it was
+  // the only cell in the row that was not a link.
+  it('links the status tag to the same place as the name', () => {
+    const { fixture } = makeComponent({ id: 5, label: 'DMP Table' });
+    myDmpsSignal.set([{ id: 'dmp-1', name: 'Mine', status: 'published' }]);
+    fixture.detectChanges();
+
+    const links = fixture.nativeElement.querySelectorAll('td a');
+    const hrefs = Array.from(links).map((a: any) => a.getAttribute('href'));
+    const chipLink = Array.from(links).find((a: any) => a.querySelector('.status-chip')) as HTMLAnchorElement;
+
+    expect(chipLink).toBeTruthy();
+    expect(chipLink.getAttribute('href')).toBe(hrefs[0]);
+    expect(chipLink.getAttribute('target')).toBe('_blank');
+    expect(chipLink.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
   it('renders no columns for an unknown widget id', () => {

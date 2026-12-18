@@ -25,6 +25,8 @@
 
   .header-text {
     height: 3rem;
+    // Both top corners hold a control; keep a long "First Last (winId)" clear of them.
+    padding: 0 56px;
 
     h3 {
       margin: 0;
@@ -46,6 +48,13 @@
     margin: 8px;
   }
 
+  .collapse-toggle {
+    position: absolute;
+    top: 0;
+    right: 0;
+    margin: 8px;
+  }
+
   &.collapsed {
     display: flex;
     flex-direction: column;
@@ -53,9 +62,20 @@
     gap: 8px;
     padding-top: 8px;
 
-    .help-button {
-      position: static;
+    // relative, not static: Material's hover layer and touch target are absolutely
+    // positioned, so a static button hands them to .sidenav-header instead and they
+    // stretch over the whole header -- a full-height ellipse that swallows every
+    // click in it and fires this button's handler.
+    .help-button,
+    .collapse-toggle {
+      position: relative;
       margin: 0;
+    }
+
+    // 64px of rail cannot hold two controls side by side, so the toggle joins the
+    // column.  order: -1 puts it first, above help and the avatar.
+    .collapse-toggle {
+      order: -1;
     }
 
     img {

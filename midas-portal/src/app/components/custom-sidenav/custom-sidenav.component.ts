@@ -33,10 +33,10 @@ export type Variant = 'light' | 'dark';
   styleUrl: './custom-sidenav.component.scss'
 })
 export class CustomSidenavComponent implements OnInit {
-  /** Reactive signal representing the collapsed state */
-  readonly sideNavCollapsed = signal<boolean>(
-    JSON.parse(localStorage.getItem('sidenavCollapsed') ?? 'true')
-  );
+  /** Reactive signal representing the collapsed state.
+   *  Every visit starts collapsed; toggleSidenav() still records the choice, but
+   *  load no longer honours it. */
+  readonly sideNavCollapsed = signal<boolean>(true);
 
   readonly maintenanceInfo = signal<MaintenanceInfo>({
     status: 'success',
