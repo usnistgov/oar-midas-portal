@@ -6,6 +6,7 @@ import { RouterTestingModule } from '@angular/router/testing';
 import { MatListModule } from '@angular/material/list';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltip, MatTooltipModule } from '@angular/material/tooltip';
+import { MatMenuModule, MatMenuTrigger } from '@angular/material/menu';
 import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { signal } from '@angular/core';
@@ -36,7 +37,8 @@ describe('MenuItemComponent', () => {
         // so the template renders as inert markup and asserting on it proves nothing.
         MatListModule,
         MatIconModule,
-        MatTooltipModule
+        MatTooltipModule,
+        MatMenuModule
       ],
       providers: [
         {
@@ -157,6 +159,43 @@ describe('MenuItemComponent', () => {
 
     const link = fixture.debugElement.query(By.directive(MatTooltip));
     expect(link.injector.get(MatTooltip).message).toBe('Create New');
+  });
+
+  it('opens a collapsed parent\'s sub-items in a flyout', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'createNew', name: 'Create New…', icon: 'add', link: '#',
+      subItems: [
+        { key: 'createDmp', name: 'Data Management Plan', icon: 'description', link: '/dmp' },
+        { key: 'createDap', name: 'Digital Asset Publication', icon: 'folder', link: 'https://example.test/dap' }
+      ]
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', true);
+    fixture.detectChanges();
+
+    const trigger = fixture.debugElement.query(By.directive(MatMenuTrigger));
+    expect(trigger).toBeTruthy();
+
+    trigger.injector.get(MatMenuTrigger).openMenu();
+    fixture.detectChanges();
+
+    const items = document.querySelectorAll('.mat-mdc-menu-item');
+    expect(items.length).toBe(2);
+    expect(items[0].textContent).toContain('Data Management Plan');
+    expect(items[1].textContent).toContain('Digital Asset Publication');
+
+    trigger.injector.get(MatMenuTrigger).closeMenu();
+    fixture.detectChanges();
+  });
+
+  it('uses the inline list, not a flyout, when expanded', () => {
+    fixture.componentRef.setInput('item', {
+      key: 'createNew', name: 'Create New…', icon: 'add', link: '#',
+      subItems: [{ key: 'createDmp', name: 'Data Management Plan', icon: 'description', link: '/dmp' }]
+    } as MenuItem);
+    fixture.componentRef.setInput('collapsed', false);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.directive(MatMenuTrigger))).toBeNull();
   });
 
   it('should toggle nested menu when item has subItems', () => {
