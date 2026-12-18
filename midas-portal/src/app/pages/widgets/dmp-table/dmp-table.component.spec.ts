@@ -132,6 +132,24 @@ describe('DmpTableComponent', () => {
     expect(component.length()).toBe(0);
   });
 
+  // Clicking the status tag should land where clicking the name lands; it was
+  // the only cell in the row that was not a link.
+  it('links the status tag to the same place as the name', () => {
+    const dataService = TestBed.inject(DataService) as any;
+    (dataService.myDmps as WritableSignal<Dmp[]>).set([mockDmp('dmp-1', new Date())]);
+    fixture.detectChanges();
+
+    const links = fixture.nativeElement.querySelectorAll('td a');
+    const chipLink = Array.from(links).find((a: any) => a.querySelector('.status-chip')) as HTMLAnchorElement;
+    const nameLink = Array.from(links).find((a: any) => !a.querySelector('.status-chip')) as HTMLAnchorElement;
+
+    expect(chipLink).toBeTruthy();
+    expect(nameLink).toBeTruthy();
+    expect(chipLink.getAttribute('href')).toBe(nameLink.getAttribute('href'));
+    expect(chipLink.getAttribute('target')).toBe('_blank');
+    expect(chipLink.getAttribute('aria-label')).toContain('DMP dmp-1');
+  });
+
   it('dataSource.data is populated from myDmps()', () => {
     const dataService = TestBed.inject(DataService) as any;
     const records = [

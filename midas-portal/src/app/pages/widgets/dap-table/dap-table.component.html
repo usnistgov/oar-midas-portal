@@ -56,9 +56,12 @@
         Status
       </th>
       <td mat-cell *matCellDef="let d">
-          <span class="status-chip" [ngClass]="getStatusClass(d.status)">
-              {{ statusLabel(d.status) || '-' }}
-          </span>
+          <a [href]="linkto(d.id)" target="_blank" rel="noopener noreferrer"
+             [attr.aria-label]="statusLabel(d.status) + ' — open ' + (d.name || 'record')">
+              <span class="status-chip" [ngClass]="getStatusClass(d.status)">
+                  {{ statusLabel(d.status) || '-' }}
+              </span>
+          </a>
       </td>
       
     </ng-container>
