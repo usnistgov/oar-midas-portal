@@ -63,9 +63,12 @@
             </ng-container>
 
             <ng-container *ngSwitchCase="'status'">
-              <span class="status-chip" [ngClass]="getStatusClass(row.status)">
-                {{ statusLabel(row.status) || '-' }}
-              </span>
+              <a [href]="linkto(row)" target="_blank" rel="noopener noreferrer"
+                 [attr.aria-label]="statusLabel(row.status) + ' — open ' + (row.name || row.title || 'record')">
+                <span class="status-chip" [ngClass]="getStatusClass(row.status)">
+                  {{ statusLabel(row.status) || '-' }}
+                </span>
+              </a>
             </ng-container>
 
             <ng-container *ngSwitchCase="'keywords'">
