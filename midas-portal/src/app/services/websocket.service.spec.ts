@@ -46,6 +46,23 @@ describe('WebSocketService', () => {
       .toBe('A new dmp record has been created: My Plan');
   });
 
+  it('describes a record state change', () => {
+    expect(service.toDisplay('proj-status,dap,mds3:0020,published,My Dataset'))
+      .toBe('My Dataset is now published');
+  });
+
+  // the name is the last field precisely because it is free text; a comma in it
+  // must not shift the state out of position
+  it('keeps a comma inside the record name', () => {
+    expect(service.toDisplay('proj-status,dap,mds3:0020,submitted,Smith, J. dataset'))
+      .toBe('Smith, J. dataset is now submitted');
+  });
+
+  it('falls back to the id when a state change carries no name', () => {
+    expect(service.toDisplay('proj-status,dap,mds3:0020,unwell,'))
+      .toBe('mds3:0020 is now unwell');
+  });
+
   it('passes an unrecognized message through unchanged', () => {
     expect(service.toDisplay('something-else,dmp,x')).toBe('something-else,dmp,x');
   });
