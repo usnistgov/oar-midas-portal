@@ -90,6 +90,10 @@ export class WebSocketService {
     switch (parts[0]) {
         case 'proj-create':
         return `A new ${parts[1]} record has been created: ${parts[2]}`;
+        // proj-status,{coll},{id},{state},{name} -- the name is last because it is free
+        // text and the format has no escaping, so a comma in it can only land here.
+        case 'proj-status':
+        return `${parts.slice(4).join(',') || parts[2]} is now ${parts[3]}`;
         default:
         return msg; 
     }
